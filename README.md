@@ -7,6 +7,32 @@ choosing, and streamed straight into any `AsyncWrite` sink (`String` works
 through the blanket `fmt::Write` implementation). No DOM or intermediate buffer
 is built.
 
+## Goals
+
+- **Type safety.** Invalid names, values, versions and encodings are rejected
+  when values are constructed, so well-typed values produce well-formed output
+  by construction.
+- **Performance.** Validation happens once and documents are streamed directly
+  into the caller's sink. Allocation and owned storage are optional and chosen
+  by the user, not imposed by the library.
+- **Full XML 1.0 conformance.** Complete XML 1.0 support is the release gate:
+  the crate is not published until the specification is fully implemented.
+  XML 1.1 is not planned in the foreseeable future.
+- **Runtime independence.** The core is `no_std` and async-friendly: the crate
+  provides futures, while the caller provides the executor and the sink.
+- **Future parsing.** Parsing is planned as an additive layer that reuses the
+  same validated types and conformance rules.
+
+# Current status
+Current status: generation only; the crate is not published yet. The writer
+targets XML 1.0 (Fifth Edition, W3C Recommendation, 26 November 2008) text and
+UTF-8, does not convert between encodings, and does not parse XML or verify the
+bytes it produces. It currently covers declarations, elements, attributes, text
+content and nested elements. See [Type safety](docs/type-safety.md) for the
+exact guarantees. Progress is tracked in
+[GitHub issues](https://github.com/Vildanio/kus-xml/issues) and
+[GitHub milestones](https://github.com/Vildanio/kus-xml/milestones).
+
 ## Usage
 
 ```rust
@@ -154,8 +180,8 @@ sequence in character data. Empty elements are written as `<name></name>`.
 
 `tests/xml_spec.rs` covers the XML 1.0 `Char` and `Name` productions, declaration
 syntax (including `standalone`), attribute-value normalization, and
-character-data escaping. See [docs/xml-compliance.md](docs/xml-compliance.md)
-for the exact guarantees and limitations. Run everything with:
+character-data escaping. See [docs/type-safety.md](docs/type-safety.md) for the
+exact guarantees and limitations. Run everything with:
 
 ```sh
 just check
@@ -244,4 +270,3 @@ declaration casing and escaping rules differ between crates. The scenario
 above uses non-empty content and identical bytes for every implementation, so
 it measures serialization overhead rather than full feature parity. The
 `manual_write` row is a lower bound, not a valid XML builder.
-
