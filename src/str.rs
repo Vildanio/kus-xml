@@ -77,7 +77,7 @@ impl<S: AsRef<str>, R: XmlRule> Validated<S, R> {
     }
 
     /// Returns the wrapped value.
-    pub fn into(self) -> S {
+    pub fn into_inner(self) -> S {
         self.value
     }
 

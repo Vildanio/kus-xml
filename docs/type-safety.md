@@ -37,6 +37,19 @@ gate are described in the [README](../README.md).
   validates XML characters and rejects `?>`. `ProcessingInstruction::try_new`
   validates both parts, and `write` inserts exactly one space before data when
   data is present.
+- At document level, `Document::prolog` and `Document::epilog` accept types
+  implementing `DocumentNode`. `WriteMisc` exposes only `comment` and
+  `processing_instruction`, and `Comment` and `ProcessingInstruction` implement
+  `DocumentNode`. Character data and extra elements therefore cannot be written
+  around the root element. An XML declaration, when present, is written before
+  the prolog.
+- In element content, `Content` is implemented by `TextContent`, `Element`,
+  `Comment` and `ProcessingInstruction`. `WriteElementContent` exposes only
+  `element`, `text`, `comment` and `processing_instruction`, so custom
+  implementations cannot write anything else. Arrays and slices of a `Content`
+  type write their nodes in order, and a local enum can interleave different
+  node kinds. `WriteAttributes` exposes only `attribute`, so comments and PIs
+  cannot be written inside a start tag.
 
 ## Guarantees not provided
 
@@ -56,9 +69,9 @@ gate are described in the [README](../README.md).
   `ProcessingInstructionData` and `ProcessingInstruction`, and raw `T` values
   stored in `TextContent`, bypass validation. The caller is responsible for
   their XML validity.
-- Comments and processing instructions implement `Writable` but are not placed
-  in `Document` or `ElementContent` automatically; callers compose them into
-  their own output today.
+- The writer does not insert whitespace between adjacent prolog, element or
+  epilog nodes. Callers who need readable output must add whitespace through a
+  text node where XML allows it.
 - Carriage returns in element text are written literally. XML processors
   normalize CR and CRLF to LF on input, so a literal CR does not round-trip as
   CR. A character reference must be supplied by the caller if that distinction

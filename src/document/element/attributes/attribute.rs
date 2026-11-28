@@ -64,8 +64,8 @@ impl<S: AsRef<str>> AttributeName<S> {
     }
 
     /// Returns the underlying value.
-    pub fn into(self) -> S {
-        self.0.into()
+    pub fn into_inner(self) -> S {
+        self.0.into_inner()
     }
 
     /// Returns the name as a string slice.
@@ -130,8 +130,8 @@ impl<S: AsRef<str>> AttributeValue<S> {
     }
 
     /// Returns the underlying value.
-    pub fn into(self) -> S {
-        self.0.into()
+    pub fn into_inner(self) -> S {
+        self.0.into_inner()
     }
 
     /// Returns the value as a string slice.

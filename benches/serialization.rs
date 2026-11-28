@@ -13,13 +13,15 @@ use criterion::{
     measurement::WallTime,
 };
 use kus_xml::{
-    Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element,
-    ElementContent, ElementName, TextContent, Writable,
+    Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element, ElementName,
+    TextContent, Writable,
 };
 
 use support::{Fixture, block_on};
 
 const EXPECTED_COMPARISON_OUTPUT: &str = "<root lang=\"en\"><child>Hello world</child></root>";
+
+type Child = Element<&'static str, (), TextContent<&'static str>>;
 
 const ATTRIBUTE_NAMES: [&str; 16] = [
     "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11", "a12", "a13", "a14",
@@ -46,11 +48,13 @@ fn text_document(text: &str, declaration: Declaration) -> impl Writable + '_ {
             Declaration::Off => None,
             Declaration::On => Some(DocumentDeclaration::default()),
         },
+        prolog: (),
         root: Element {
             name: ElementName::unchecked("root"),
             attributes: (),
-            content: ElementContent::<&str, ()>::Text(TextContent::Unescaped(text)),
+            content: TextContent::Unescaped(text),
         },
+        epilog: (),
     }
 }
 
@@ -60,17 +64,15 @@ fn attribute_document<'a>(
     Element {
         name: ElementName::unchecked("root"),
         attributes,
-        content: ElementContent::<&str, ()>::Text(TextContent::Unescaped("hello")),
+        content: TextContent::Unescaped("hello"),
     }
 }
 
-fn children_document<'a>(
-    children: &'a [Element<&'static str, (), &'static str, ()>],
-) -> impl Writable + 'a {
+fn children_document(children: &[Child]) -> impl Writable + '_ {
     Element {
         name: ElementName::unchecked("root"),
         attributes: (),
-        content: ElementContent::<&'static str, &'a [Element<&'static str, (), &'static str, ()>]>::Elements(children),
+        content: children,
     }
 }
 
@@ -85,12 +87,12 @@ fn attribute_fixture(count: usize) -> Vec<Attribute<&'static str, &'static str>>
         .collect()
 }
 
-fn children_fixture(count: usize) -> Vec<Element<&'static str, (), &'static str, ()>> {
+fn children_fixture(count: usize) -> Vec<Child> {
     (0..count)
         .map(|_| Element {
             name: ElementName::unchecked("child"),
             attributes: (),
-            content: ElementContent::<&str, ()>::Text(TextContent::Unescaped("hello")),
+            content: TextContent::Unescaped("hello"),
         })
         .collect()
 }
@@ -214,14 +216,11 @@ fn comparison_document() -> impl Writable {
             name: AttributeName::unchecked("lang"),
             value: AttributeValue::unchecked("en"),
         }],
-        content: ElementContent::<
-            &'static str,
-            [Element<&'static str, (), &'static str, ()>; 1],
-        >::Elements([Element {
+        content: [Element {
             name: ElementName::unchecked("child"),
             attributes: (),
-            content: ElementContent::<&'static str, ()>::Text(TextContent::Unescaped("Hello world")),
-        }]),
+            content: TextContent::Unescaped("Hello world"),
+        }],
     }
 }
 

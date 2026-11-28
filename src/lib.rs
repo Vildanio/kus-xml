@@ -8,7 +8,7 @@
 //!
 //! use kus_xml::{
 //!     Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element,
-//!     ElementContent, ElementName, TextContent, Writable, XmlEncoding, XmlVersion,
+//!     ElementName, TextContent, Writable, XmlEncoding, XmlVersion,
 //! };
 //!
 //! fn block_on<F: Future>(future: F) -> F::Output {
@@ -28,14 +28,16 @@
 //!         encoding: XmlEncoding::try_from("UTF-8").unwrap(),
 //!         standalone: None,
 //!     }),
+//!     prolog: (),
 //!     root: Element {
 //!         name: ElementName::try_from("greeting").unwrap(),
 //!         attributes: [Attribute {
 //!             name: AttributeName::try_from("lang").unwrap(),
 //!             value: AttributeValue::try_from("en & \"fr\"").unwrap(),
 //!         }],
-//!         content: ElementContent::<&str, ()>::Text(TextContent::Unescaped("Hello & goodbye")),
+//!         content: TextContent::Unescaped("Hello & goodbye"),
 //!     },
+//!     epilog: (),
 //! };
 //!
 //! let mut output = String::new();
@@ -55,10 +57,12 @@
 //! [`TextContent::Escaped`] writes pre-escaped text verbatim.
 //! [`Comment`] and [`ProcessingInstruction`] write `<!--...-->` and
 //! `<?target data?>` markup; their constructors validate the content before it
-//! is streamed.
+//! is streamed. XML allows them in a document prolog or epilog, expressed by
+//! [`DocumentNode`] and the [`Document::prolog`] / [`Document::epilog`] fields,
+//! and inside an element through the [`Content`] trait.
 //!
-//! [`Elements`] implementations describe child collections used by
-//! [`ElementContent::Elements`]; `()` represents no children. See the README
+//! [`Content`] implementations describe element content; `()` represents no
+//! content, while arrays and slices write their items in order. See the README
 //! for nested-element examples.
 
 #![no_std]

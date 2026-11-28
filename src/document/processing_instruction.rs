@@ -107,8 +107,8 @@ impl<S: AsRef<str>> ProcessingInstructionTarget<S> {
     }
 
     /// Returns the underlying value.
-    pub fn into(self) -> S {
-        self.0.into()
+    pub fn into_inner(self) -> S {
+        self.0.into_inner()
     }
 
     /// Returns the target as a string slice.
@@ -168,8 +168,8 @@ impl<S: AsRef<str>> ProcessingInstructionData<S> {
     }
 
     /// Returns the underlying value.
-    pub fn into(self) -> S {
-        self.0.into()
+    pub fn into_inner(self) -> S {
+        self.0.into_inner()
     }
 
     /// Returns the data as a string slice.

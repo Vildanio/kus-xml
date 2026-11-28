@@ -43,8 +43,8 @@ use std::{
 };
 
 use kus_xml::{
-    Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element,
-    ElementContent, ElementName, TextContent, Writable, XmlEncoding, XmlVersion,
+    Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element, ElementName,
+    TextContent, Writable, XmlEncoding, XmlVersion,
 };
 
 // The library does not provide an executor; this helper is only for the example.
@@ -65,14 +65,16 @@ let document = Document {
         encoding: XmlEncoding::try_from("UTF-8").unwrap(),
         standalone: None,
     }),
+    prolog: (),
     root: Element {
         name: ElementName::try_from("greeting").unwrap(),
         attributes: [Attribute {
             name: AttributeName::try_from("lang").unwrap(),
             value: AttributeValue::try_from("en & \"US\"").unwrap(),
         }],
-        content: ElementContent::<&str, ()>::Text(TextContent::Unescaped("Hello & goodbye")),
+        content: TextContent::Unescaped("Hello & goodbye"),
     },
+    epilog: (),
 };
 
 let mut output = String::new();
@@ -95,39 +97,27 @@ trait requires `Send` or a specific executor. For the common XML 1.0 / UTF-8
 case, use `DocumentDeclaration::default()` instead of constructing the
 declaration fields manually.
 
+`TextContent`, `Comment`, `ProcessingInstruction` and `Element` implement both
+`Writable` and `Content` (comments and PIs also implement `DocumentNode`). When
+several of these traits are in scope, use `Writable::write(&value, &mut sink)` to
+write a single value directly to a sink without ambiguity.
+
 ### Elements and documents
 
 `Element` combines an `ElementName`, an attributes collection implementing
-`Attributes`, and an `ElementContent` value. `Document` adds an optional
-`DocumentDeclaration` and an `Element` root. `Elements` implementations describe
-child collections used by `ElementContent::Elements`; `()` means no children.
+`Attributes`, and content implementing `Content`. `Document` adds an optional
+`DocumentDeclaration`, a `prolog` and an `epilog` around an `Element` root.
+`DocumentNode` implementations describe the comments and processing instructions
+allowed in the prolog and epilog. `()` means no nodes; arrays and slices of a
+type implementing either trait write their items in order.
 
 ```rust
-use std::{fmt, future::Future};
+use kus_xml::{Element, ElementName, TextContent, Writable};
 
-use kus_xml::{
-    AsyncWrite, Element, ElementContent, ElementName, Elements, TextContent, Writable,
-    WriteElements,
-};
-
-// A marker type for elements that have no children.
-struct NoChildren;
-
-impl Elements for NoChildren {
-    fn write<W: AsyncWrite>(
-        &self,
-        _: &mut WriteElements<'_, W>,
-    ) -> impl Future<Output = fmt::Result> {
-        core::future::ready(Ok(()))
-    }
-}
-
-let content: ElementContent<_, NoChildren> =
-    ElementContent::Text(TextContent::Unescaped("Hello"));
 let element = Element {
     name: ElementName::unchecked("greeting"),
     attributes: (),
-    content,
+    content: TextContent::Unescaped("Hello"),
 };
 
 let mut output = String::new();
@@ -135,14 +125,15 @@ block_on(element.write(&mut output)).unwrap(); // `block_on` from the first exam
 assert_eq!(output, "<greeting>Hello</greeting>");
 ```
 
-`ElementContent` is `#[non_exhaustive]`, so matches outside the crate need a
-wildcard arm. `WriteElements::element` takes a borrowed `Element` and
-`WriteAttributes::attribute` takes a borrowed `Attribute`; both return futures
-and are the building blocks for custom `Elements` and `Attributes` implementations.
-Attribute collections are written in order. Duplicate attribute names are not
-checked by the library: this is the responsibility of the user of the library,
-including when the built-in array and slice `Attributes` implementations are
-used.
+`TextContent`, `Element`, `Comment` and `ProcessingInstruction` implement
+`Content`. `WriteElementContent` exposes `element`, `text`, `comment` and
+`processing_instruction`; `WriteMisc` exposes `comment` and
+`processing_instruction`; `WriteAttributes` exposes only `attribute`. These are
+the building blocks for custom `Content`, `DocumentNode` and `Attributes`
+implementations. Attribute collections are written in order. Duplicate
+attribute names are not checked by the library: this is the responsibility of
+the user of the library, including when the built-in array and slice
+`Attributes` implementations are used.
 
 ### Comments and processing instructions
 
@@ -174,6 +165,74 @@ ASCII case. PI data must contain XML characters and must not contain `?>`.
 `ProcessingInstruction::try_from((target, data))` tuple form is equivalent and
 also accepts `Option<Data>` (for example, `None::<&str>`). A PI with no data
 writes `<?target?>`.
+
+#### Placement rules
+
+XML permits comments and PIs at document level only in the prolog and epilog,
+and never as document-level text or extra elements. `Comment` and
+`ProcessingInstruction` implement `DocumentNode`; put an ordered collection in
+`Document::prolog` or `Document::epilog`. If a declaration is present, it is
+written before the prolog. Inside an element, comments and PIs may be
+interleaved with character data and child elements because `TextContent`,
+`Element`, `Comment` and `ProcessingInstruction` implement `Content`. Use a
+local enum implementing `Content` or `DocumentNode` when different node kinds
+must be mixed in one collection. `WriteAttributes` exposes no way to write
+either node inside a start tag.
+
+```rust
+use std::fmt;
+
+use kus_xml::{
+    AsyncWrite, Comment, Content, Document, DocumentDeclaration, Element, ElementName,
+    ProcessingInstruction, TextContent, Writable, WriteElementContent,
+};
+
+enum Node {
+    Text(TextContent<&'static str>),
+    Comment(Comment<&'static str>),
+    ProcessingInstruction(ProcessingInstruction<&'static str, &'static str>),
+}
+
+impl Content for Node {
+    async fn write<W: AsyncWrite>(
+        &self,
+        writer: &mut WriteElementContent<'_, W>,
+    ) -> fmt::Result {
+        match self {
+            Self::Text(text) => writer.text(text).await,
+            Self::Comment(comment) => writer.comment(comment).await,
+            Self::ProcessingInstruction(instruction) => {
+                writer.processing_instruction(instruction).await
+            }
+        }
+    }
+}
+
+let prolog = [Comment::try_from("before").unwrap()];
+let nodes = [
+    Node::Text(TextContent::Unescaped("a & b")),
+    Node::Comment(Comment::try_from("note").unwrap()),
+    Node::ProcessingInstruction(ProcessingInstruction::try_new("t", Some("d")).unwrap()),
+];
+let document = Document {
+    declaration: Some(DocumentDeclaration::default()),
+    prolog,
+    root: Element {
+        name: ElementName::unchecked("root"),
+        attributes: (),
+        content: nodes,
+    },
+    epilog: (),
+};
+
+let mut output = String::new();
+block_on(document.write(&mut output)).unwrap(); // `block_on` from the first example
+assert_eq!(
+    output,
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+     <!--before--><root>a &amp; b<!--note--><?t d?></root>"
+);
+```
 
 ### Validation and escaping
 

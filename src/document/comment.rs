@@ -39,8 +39,8 @@ impl<S: AsRef<str>> Comment<S> {
     }
 
     /// Returns the underlying value.
-    pub fn into(self) -> S {
-        self.0.into()
+    pub fn into_inner(self) -> S {
+        self.0.into_inner()
     }
 
     /// Returns the comment content as a string slice.

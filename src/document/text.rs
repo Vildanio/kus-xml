@@ -1,35 +1,6 @@
 use core::fmt;
 
-use crate::{AsyncWrite, Elements, Writable, WriteElements};
-
-/// Content of an element: either escaped text or borrowed child elements.
-#[non_exhaustive]
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub enum ElementContent<Text = &'static str, Elem = ()> {
-    /// No content: the element is written as an empty start/end tag pair.
-    #[default]
-    None,
-    /// Character data; see [`TextContent`] for its escaping modes.
-    Text(TextContent<Text>),
-    /// Child elements described by an [`Elements`] implementation.
-    Elements(Elem),
-}
-
-impl<Text, Elem> Writable for ElementContent<Text, Elem>
-where
-    Text: AsRef<str>,
-    Elem: Elements,
-{
-    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
-        match self {
-            ElementContent::None => Ok(()),
-            ElementContent::Text(text) => text.write(write).await,
-            ElementContent::Elements(elements) => {
-                elements.write(&mut WriteElements::new(write)).await
-            }
-        }
-    }
-}
+use crate::{AsyncWrite, Writable};
 
 /// Character data, either already escaped or escaped while writing.
 ///

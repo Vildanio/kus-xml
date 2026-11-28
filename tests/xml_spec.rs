@@ -7,12 +7,12 @@ use std::{
 };
 
 use kus_xml::{
-    AsyncWrite, Attribute, AttributeName, AttributeValue, Attributes, Comment, Document,
-    DocumentDeclaration, Element, ElementContent, ElementName, Elements, InvalidAttributeNameError,
+    AsyncWrite, Attribute, AttributeName, AttributeValue, Attributes, Comment, Content, Document,
+    DocumentDeclaration, DocumentNode, Element, ElementName, InvalidAttributeNameError,
     InvalidAttributeValueError, InvalidCommentError, InvalidElementNameError,
     InvalidProcessingInstructionError, ProcessingInstruction, ProcessingInstructionData,
-    ProcessingInstructionTarget, Standalone, TextContent, Writable, WriteAttributes, WriteElements,
-    XmlEncoding, XmlStr, XmlVersion,
+    ProcessingInstructionTarget, Standalone, TextContent, Writable, WriteAttributes,
+    WriteElementContent, WriteMisc, XmlEncoding, XmlStr, XmlVersion,
 };
 
 fn block_on<F: Future>(future: F) -> F::Output {
@@ -28,10 +28,10 @@ fn block_on<F: Future>(future: F) -> F::Output {
 
 struct NoChildren;
 
-impl Elements for NoChildren {
+impl Content for NoChildren {
     fn write<W: AsyncWrite>(
         &self,
-        _: &mut WriteElements<'_, W>,
+        _: &mut WriteElementContent<'_, W>,
     ) -> impl Future<Output = fmt::Result> {
         core::future::ready(Ok(()))
     }
@@ -64,6 +64,46 @@ impl fmt::Write for FailingWriter {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum MiscNode {
+    Comment(Comment<&'static str>),
+    ProcessingInstruction(ProcessingInstruction<&'static str, &'static str>),
+}
+
+impl DocumentNode for MiscNode {
+    async fn write<W: AsyncWrite>(&self, writer: &mut WriteMisc<'_, W>) -> fmt::Result {
+        match self {
+            Self::Comment(comment) => writer.comment(comment).await,
+            Self::ProcessingInstruction(instruction) => {
+                writer.processing_instruction(instruction).await
+            }
+        }
+    }
+}
+
+type Child = Element<&'static str, (), TextContent<&'static str>>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum MixedNode {
+    Text(TextContent<&'static str>),
+    Comment(Comment<&'static str>),
+    Element(Child),
+    ProcessingInstruction(ProcessingInstruction<&'static str, &'static str>),
+}
+
+impl Content for MixedNode {
+    async fn write<W: AsyncWrite>(&self, writer: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        match self {
+            Self::Text(text) => writer.text(text).await,
+            Self::Comment(comment) => writer.comment(comment).await,
+            Self::Element(element) => writer.element(element).await,
+            Self::ProcessingInstruction(instruction) => {
+                writer.processing_instruction(instruction).await
+            }
+        }
+    }
+}
+
 #[test]
 fn declaration_uses_the_xml_declaration_production() {
     let declaration = DocumentDeclaration {
@@ -73,7 +113,7 @@ fn declaration_uses_the_xml_declaration_production() {
     };
 
     let mut output = String::new();
-    block_on(declaration.write(&mut output)).unwrap();
+    block_on(Writable::write(&declaration, &mut output)).unwrap();
 
     assert_eq!(output, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
 }
@@ -88,7 +128,7 @@ fn declaration_writes_standalone() {
         };
 
         let mut output = String::new();
-        block_on(declaration.write(&mut output)).unwrap();
+        block_on(Writable::write(&declaration, &mut output)).unwrap();
 
         assert_eq!(
             output,
@@ -118,15 +158,17 @@ fn declaration_rejects_invalid_pseudo_attribute_values() {
 fn declaration_is_optional_for_a_document() {
     let document = Document {
         declaration: Option::<DocumentDeclaration>::None,
+        prolog: (),
         root: Element {
             name: ElementName::unchecked("root"),
             attributes: (),
-            content: ElementContent::<&str, ()>::None,
+            content: (),
         },
+        epilog: (),
     };
 
     let mut output = String::new();
-    block_on(document.write(&mut output)).unwrap();
+    block_on(Writable::write(&document, &mut output)).unwrap();
 
     assert_eq!(output, "<root></root>");
 }
@@ -136,7 +178,7 @@ fn attribute_values_are_escaped_and_whitespace_is_normalized() {
     let value = AttributeValue::try_from("a&b<c>d\"e'f\tg\nh\ri").unwrap();
 
     let mut output = String::new();
-    block_on(value.write(&mut output)).unwrap();
+    block_on(Writable::write(&value, &mut output)).unwrap();
 
     // `>` needs no escape in an attribute value; each XML whitespace character
     // becomes one space (it is not collapsed any further for CDATA values).
@@ -148,7 +190,7 @@ fn text_content_escapes_the_three_forbidden_markup_characters() {
     let text = TextContent::Unescaped("a&b<c>]]> quotes \"' stay\tas-is");
 
     let mut output = String::new();
-    block_on(text.write(&mut output)).unwrap();
+    block_on(Writable::write(&text, &mut output)).unwrap();
 
     assert_eq!(output, "a&amp;b&lt;c&gt;]]&gt; quotes \"' stay\tas-is");
 }
@@ -158,7 +200,7 @@ fn escaped_text_is_written_verbatim() {
     let text = TextContent::Escaped("a &amp; b &lt; c");
 
     let mut output = String::new();
-    block_on(text.write(&mut output)).unwrap();
+    block_on(Writable::write(&text, &mut output)).unwrap();
 
     assert_eq!(output, "a &amp; b &lt; c");
 }
@@ -206,7 +248,7 @@ fn element_name_validation_and_unchecked() {
 
     let name = ElementName::unchecked("raw");
     assert_eq!(name.as_str(), "raw");
-    let name: &str = name.into();
+    let name: &str = name.into_inner();
     assert_eq!(name, "raw");
 }
 
@@ -249,27 +291,25 @@ fn names_follow_the_xml_name_grammar() {
 fn unchecked_wrappers_preserve_the_input() {
     let name = AttributeName::unchecked("lang");
     assert_eq!(name.as_str(), "lang");
-    let name: &str = name.into();
+    let name: &str = name.into_inner();
     assert_eq!(name, "lang");
 
     let value = AttributeValue::unchecked("not\u{0000}valid");
     assert_eq!(value.as_str(), "not\u{0000}valid");
-    let value: &str = value.into();
+    let value: &str = value.into_inner();
     assert_eq!(value, "not\u{0000}valid");
 }
 
 #[test]
 fn element_writes_attributes_in_order_and_escapes_content() {
-    let content: ElementContent<_, NoChildren> =
-        ElementContent::Text(TextContent::Unescaped("Hello & goodbye"));
     let element = Element {
         name: ElementName::unchecked("root"),
         attributes: TestAttributes,
-        content,
+        content: TextContent::Unescaped("Hello & goodbye"),
     };
 
     let mut output = String::new();
-    block_on(element.write(&mut output)).unwrap();
+    block_on(Writable::write(&element, &mut output)).unwrap();
 
     assert_eq!(
         output,
@@ -292,11 +332,11 @@ fn attribute_slices_and_arrays_are_written_in_order() {
     let from_slice = Element {
         name: ElementName::unchecked("attrs"),
         attributes: slice_attributes.as_slice(),
-        content: ElementContent::<&str, ()>::None,
+        content: (),
     };
 
     let mut output = String::new();
-    block_on(from_slice.write(&mut output)).unwrap();
+    block_on(Writable::write(&from_slice, &mut output)).unwrap();
     assert_eq!(output, "<attrs first=\"1\" second=\"2\"></attrs>");
 
     let array_attributes = [
@@ -312,11 +352,11 @@ fn attribute_slices_and_arrays_are_written_in_order() {
     let from_array = Element {
         name: ElementName::unchecked("attrs"),
         attributes: array_attributes,
-        content: ElementContent::<&str, ()>::None,
+        content: (),
     };
 
     let mut output = String::new();
-    block_on(from_array.write(&mut output)).unwrap();
+    block_on(Writable::write(&from_array, &mut output)).unwrap();
     assert_eq!(output, "<attrs first=\"1\" second=\"2\"></attrs>");
 }
 
@@ -326,22 +366,22 @@ fn child_collections_are_written_in_order() {
         Element {
             name: ElementName::unchecked("first"),
             attributes: (),
-            content: ElementContent::<&str, ()>::None,
+            content: TextContent::Unescaped(""),
         },
         Element {
             name: ElementName::unchecked("second"),
             attributes: (),
-            content: ElementContent::<&str, ()>::Text(TextContent::Unescaped("x & y")),
+            content: TextContent::Unescaped("x & y"),
         },
     ];
     let parent = Element {
         name: ElementName::unchecked("parent"),
         attributes: (),
-        content: ElementContent::<&str, _>::Elements(slice_children.as_slice()),
+        content: slice_children.as_slice(),
     };
 
     let mut output = String::new();
-    block_on(parent.write(&mut output)).unwrap();
+    block_on(Writable::write(&parent, &mut output)).unwrap();
     assert_eq!(
         output,
         "<parent><first></first><second>x &amp; y</second></parent>"
@@ -351,22 +391,22 @@ fn child_collections_are_written_in_order() {
         Element {
             name: ElementName::unchecked("first"),
             attributes: (),
-            content: ElementContent::<&str, ()>::None,
+            content: TextContent::Unescaped(""),
         },
         Element {
             name: ElementName::unchecked("second"),
             attributes: (),
-            content: ElementContent::<&str, ()>::Text(TextContent::Unescaped("x & y")),
+            content: TextContent::Unescaped("x & y"),
         },
     ];
     let parent = Element {
         name: ElementName::unchecked("parent"),
         attributes: (),
-        content: ElementContent::<&str, _>::Elements(array_children),
+        content: array_children,
     };
 
     let mut output = String::new();
-    block_on(parent.write(&mut output)).unwrap();
+    block_on(Writable::write(&parent, &mut output)).unwrap();
     assert_eq!(
         output,
         "<parent><first></first><second>x &amp; y</second></parent>"
@@ -378,19 +418,21 @@ fn document_with_default_declaration_and_children_is_well_formed() {
     let children = [Element {
         name: ElementName::unchecked("child"),
         attributes: (),
-        content: ElementContent::<&str, ()>::Text(TextContent::Unescaped("a & b")),
+        content: TextContent::Unescaped("a & b"),
     }];
     let document = Document {
         declaration: Some(DocumentDeclaration::default()),
+        prolog: (),
         root: Element {
             name: ElementName::unchecked("root"),
             attributes: (),
-            content: ElementContent::<&str, _>::Elements(children.as_slice()),
+            content: children.as_slice(),
         },
+        epilog: (),
     };
 
     let mut output = String::new();
-    block_on(document.write(&mut output)).unwrap();
+    block_on(Writable::write(&document, &mut output)).unwrap();
 
     assert_eq!(
         output,
@@ -403,11 +445,11 @@ fn empty_element_uses_an_explicit_end_tag() {
     let element = Element {
         name: ElementName::unchecked("empty"),
         attributes: (),
-        content: ElementContent::<&str, NoChildren>::None,
+        content: NoChildren,
     };
 
     let mut output = String::new();
-    block_on(element.write(&mut output)).unwrap();
+    block_on(Writable::write(&element, &mut output)).unwrap();
 
     assert_eq!(output, "<empty></empty>");
 }
@@ -417,11 +459,11 @@ fn empty_child_collection_writes_nothing() {
     let element = Element {
         name: ElementName::unchecked("empty"),
         attributes: (),
-        content: ElementContent::<&str, ()>::Elements(()),
+        content: (),
     };
 
     let mut output = String::new();
-    block_on(element.write(&mut output)).unwrap();
+    block_on(Writable::write(&element, &mut output)).unwrap();
 
     assert_eq!(output, "<empty></empty>");
 }
@@ -431,13 +473,13 @@ fn comments_are_written_verbatim_between_delimiters() {
     let comment = Comment::try_from(" a & b < c > d ").unwrap();
 
     let mut output = String::new();
-    block_on(comment.write(&mut output)).unwrap();
+    block_on(Writable::write(&comment, &mut output)).unwrap();
 
     assert_eq!(output, "<!-- a & b < c > d -->");
 
     let empty = Comment::try_from("").unwrap();
     let mut output = String::new();
-    block_on(empty.write(&mut output)).unwrap();
+    block_on(Writable::write(&empty, &mut output)).unwrap();
     assert_eq!(output, "<!---->");
 }
 
@@ -460,17 +502,17 @@ fn processing_instructions_write_target_and_data() {
         ProcessingInstruction::try_new("xml-stylesheet", Some("href=\"style.xsl\"")).unwrap();
 
     let mut output = String::new();
-    block_on(with_data.write(&mut output)).unwrap();
+    block_on(Writable::write(&with_data, &mut output)).unwrap();
     assert_eq!(output, "<?xml-stylesheet href=\"style.xsl\"?>");
 
     let without_data = ProcessingInstruction::try_new("target", None::<&str>).unwrap();
     let mut output = String::new();
-    block_on(without_data.write(&mut output)).unwrap();
+    block_on(Writable::write(&without_data, &mut output)).unwrap();
     assert_eq!(output, "<?target?>");
 
     let from_tuple = ProcessingInstruction::try_from(("target", "data")).unwrap();
     let mut output = String::new();
-    block_on(from_tuple.write(&mut output)).unwrap();
+    block_on(Writable::write(&from_tuple, &mut output)).unwrap();
     assert_eq!(output, "<?target data?>");
 }
 
@@ -528,7 +570,7 @@ fn processing_instructions_validate_target_and_data() {
 fn unchecked_comment_and_processing_instruction_preserve_input() {
     let comment = Comment::unchecked("raw--value-");
     assert_eq!(comment.as_str(), "raw--value-");
-    let comment: &str = comment.into();
+    let comment: &str = comment.into_inner();
     assert_eq!(comment, "raw--value-");
 
     let instruction = ProcessingInstruction::unchecked("xml", Some("unclosed ?>"));
@@ -543,24 +585,145 @@ fn unchecked_comment_and_processing_instruction_preserve_input() {
 }
 
 #[test]
+fn document_writes_prolog_and_epilog_nodes_around_the_root() {
+    let prolog = [
+        MiscNode::Comment(Comment::try_from("before root").unwrap()),
+        MiscNode::ProcessingInstruction(
+            ProcessingInstruction::try_new("start", Some("yes")).unwrap(),
+        ),
+    ];
+    let document = Document {
+        declaration: Some(DocumentDeclaration::default()),
+        prolog: prolog.as_slice(),
+        root: Element {
+            name: ElementName::unchecked("root"),
+            attributes: (),
+            content: (),
+        },
+        epilog: [MiscNode::Comment(Comment::try_from("after root").unwrap())],
+    };
+
+    let mut output = String::new();
+    block_on(Writable::write(&document, &mut output)).unwrap();
+
+    assert_eq!(
+        output,
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+         <!--before root--><?start yes?><root></root><!--after root-->"
+    );
+}
+
+#[test]
+fn element_content_interleaves_text_children_comments_and_instructions() {
+    let nodes: [MixedNode; 5] = [
+        MixedNode::Text(TextContent::Unescaped("a & b")),
+        MixedNode::Comment(Comment::try_from("note").unwrap()),
+        MixedNode::Element(Element {
+            name: ElementName::unchecked("child"),
+            attributes: (),
+            content: TextContent::Unescaped("x"),
+        }),
+        MixedNode::ProcessingInstruction(
+            ProcessingInstruction::try_new("target", Some("data")).unwrap(),
+        ),
+        MixedNode::Text(TextContent::Escaped(" & done")),
+    ];
+    let element = Element {
+        name: ElementName::unchecked("root"),
+        attributes: (),
+        content: nodes,
+    };
+
+    let mut output = String::new();
+    block_on(Writable::write(&element, &mut output)).unwrap();
+
+    assert_eq!(
+        output,
+        "<root>a &amp; b<!--note--><child>x</child><?target data?> & done</root>"
+    );
+}
+
+struct CustomMixed;
+
+impl Content for CustomMixed {
+    async fn write<W: AsyncWrite>(&self, writer: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        writer.text(&TextContent::Unescaped("x")).await?;
+        writer.comment(&Comment::unchecked("c")).await?;
+        writer
+            .processing_instruction(&ProcessingInstruction::unchecked("t", None::<&str>))
+            .await
+    }
+}
+
+struct CustomProlog;
+
+impl DocumentNode for CustomProlog {
+    async fn write<W: AsyncWrite>(&self, writer: &mut WriteMisc<'_, W>) -> fmt::Result {
+        writer.comment(&Comment::unchecked("before")).await?;
+        writer
+            .processing_instruction(&ProcessingInstruction::unchecked("pi", Some("data")))
+            .await
+    }
+}
+
+#[test]
+fn custom_collections_can_write_only_nodes_allowed_in_their_position() {
+    let element = Element {
+        name: ElementName::unchecked("root"),
+        attributes: (),
+        content: CustomMixed,
+    };
+    let document = Document {
+        declaration: Option::<DocumentDeclaration>::None,
+        prolog: CustomProlog,
+        root: element,
+        epilog: (),
+    };
+
+    let mut output = String::new();
+    block_on(Writable::write(&document, &mut output)).unwrap();
+
+    assert_eq!(
+        output,
+        "<!--before--><?pi data?><root>x<!--c--><?t?></root>"
+    );
+}
+
+#[test]
 fn writer_errors_are_propagated() {
-    assert!(block_on(Comment::unchecked("text").write(&mut FailingWriter)).is_err());
     assert!(
-        block_on(
-            ProcessingInstruction::try_new("target", Some("data"))
-                .unwrap()
-                .write(&mut FailingWriter)
-        )
+        block_on(Writable::write(
+            &Comment::unchecked("text"),
+            &mut FailingWriter
+        ))
         .is_err()
     );
-    assert!(block_on(TextContent::Unescaped("text").write(&mut FailingWriter)).is_err());
     assert!(
-        block_on(
-            AttributeValue::try_from("value")
-                .unwrap()
-                .write(&mut FailingWriter)
-        )
+        block_on(Writable::write(
+            &ProcessingInstruction::try_new("target", Some("data")).unwrap(),
+            &mut FailingWriter
+        ))
         .is_err()
     );
-    assert!(block_on(DocumentDeclaration::default().write(&mut FailingWriter)).is_err());
+    assert!(
+        block_on(Writable::write(
+            &TextContent::Unescaped("text"),
+            &mut FailingWriter
+        ))
+        .is_err()
+    );
+    assert!(
+        block_on(Writable::write(
+            &AttributeValue::try_from("value").unwrap(),
+            &mut FailingWriter
+        ))
+        .is_err()
+    );
+    assert!(
+        block_on(Writable::write(
+            &DocumentDeclaration::default(),
+            &mut FailingWriter
+        ))
+        .is_err()
+    );
 }

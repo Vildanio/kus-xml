@@ -1,31 +1,29 @@
 mod attributes;
-mod content;
-
-use core::{fmt, ops::Deref};
+mod element_content;
 
 pub use attributes::*;
-pub use content::*;
-use thiserror::Error;
+pub use element_content::*;
 
-use crate::{AsyncWrite, Elements, InvalidXmlNameError, Writable, XmlName};
+use crate::{AsyncWrite, InvalidXmlNameError, Writable, XmlName};
+use core::{fmt, ops::Deref};
+use thiserror::Error;
 
 /// An XML element: a name, validated attributes and its content.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Element<Name, Attrs, Text, Elem> {
+pub struct Element<Name, Attrs, Content> {
     /// Element name; must be a valid XML `Name`.
     pub name: ElementName<Name>,
     /// Attributes, written in order without duplicate validation.
     pub attributes: Attrs,
-    /// Text or child elements, chosen by the [`ElementContent`] enum.
-    pub content: ElementContent<Text, Elem>,
+    /// Content written according to the [`Content`] trait.
+    pub content: Content,
 }
 
-impl<Name, Attrs, Text, Elem> Writable for Element<Name, Attrs, Text, Elem>
+impl<Name, Attrs, Content> Writable for Element<Name, Attrs, Content>
 where
     Name: Writable,
-    Text: AsRef<str>,
     Attrs: Attributes,
-    Elem: Elements,
+    Content: crate::Content,
 {
     async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
         write.write_str("<").await?;
@@ -37,7 +35,9 @@ where
 
         write.write_str(">").await?;
 
-        self.content.write(write).await?;
+        self.content
+            .write(&mut WriteElementContent::new(write))
+            .await?;
 
         write.write_str("</").await?;
         self.name.write(write).await?;
@@ -80,8 +80,8 @@ impl<S: AsRef<str>> ElementName<S> {
     }
 
     /// Returns the underlying value.
-    pub fn into(self) -> S {
-        self.0.into()
+    pub fn into_inner(self) -> S {
+        self.0.into_inner()
     }
 
     /// Returns the name as a string slice.
