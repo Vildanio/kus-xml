@@ -29,6 +29,14 @@ gate are described in the [README](../README.md).
   reports sink failures.
 - When a document is written through `Document`, the XML declaration, if
   present, is written before the root element.
+- `Comment::try_from` validates XML characters, rejects `--` anywhere in the
+  content and rejects a trailing `-`, so the written `<!--...-->` cannot end
+  with `--->`.
+- `ProcessingInstructionTarget::try_from` validates the full XML `Name` grammar
+  and rejects `xml` in any ASCII case. `ProcessingInstructionData::try_from`
+  validates XML characters and rejects `?>`. `ProcessingInstruction::try_new`
+  validates both parts, and `write` inserts exactly one space before data when
+  data is present.
 
 ## Guarantees not provided
 
@@ -42,10 +50,15 @@ gate are described in the [README](../README.md).
   are not checked. The XML Namespaces specification is out of scope.
 - `TextContent::Escaped` is written verbatim. The caller must ensure it contains
   only XML `Char`s, no literal `&` or `<`, and no `]]>` sequence.
-- `unchecked` constructors on `XmlStr`, `XmlName`, `ElementName`,
-  `AttributeName`, `AttributeValue`, `XmlVersion` and `XmlEncoding`, and raw `T`
-  values stored in `TextContent`, bypass validation. The caller is responsible
-  for their XML validity.
+- `unchecked` constructors on `XmlStr`, `XmlName`, `XmlVersion`, `XmlEncoding`,
+  `XmlComment`, `XmlPiTarget`, `XmlPiData`, `ElementName`, `AttributeName`,
+  `AttributeValue`, `Comment`, `ProcessingInstructionTarget`,
+  `ProcessingInstructionData` and `ProcessingInstruction`, and raw `T` values
+  stored in `TextContent`, bypass validation. The caller is responsible for
+  their XML validity.
+- Comments and processing instructions implement `Writable` but are not placed
+  in `Document` or `ElementContent` automatically; callers compose them into
+  their own output today.
 - Carriage returns in element text are written literally. XML processors
   normalize CR and CRLF to LF on input, so a literal CR does not round-trip as
   CR. A character reference must be supplied by the caller if that distinction

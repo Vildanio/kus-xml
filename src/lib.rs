@@ -53,6 +53,9 @@
 //! time.
 //! [`TextContent::Unescaped`] escapes `&`, `<` and `>` while writing, while
 //! [`TextContent::Escaped`] writes pre-escaped text verbatim.
+//! [`Comment`] and [`ProcessingInstruction`] write `<!--...-->` and
+//! `<?target data?>` markup; their constructors validate the content before it
+//! is streamed.
 //!
 //! [`Elements`] implementations describe child collections used by
 //! [`ElementContent::Elements`]; `()` represents no children. See the README

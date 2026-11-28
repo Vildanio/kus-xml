@@ -29,8 +29,8 @@ Generation only; the crate is not published yet. The writer
 targets XML 1.0 (Fifth Edition, W3C Recommendation, 26 November 2008) text and
 UTF-8, does not convert between encodings, and does not parse XML or verify the
 bytes it produces. It currently covers declarations, elements, attributes, text
-content and nested elements. See [Type safety](docs/type-safety.md) for the
-exact guarantees. Progress is tracked in
+content, nested elements, comments and processing instructions. See
+[Type safety](docs/type-safety.md) for the exact guarantees. Progress is tracked in
 [GitHub issues](https://github.com/Vildanio/kus-xml/issues) and
 [GitHub milestones](https://github.com/Vildanio/kus-xml/milestones).
 
@@ -144,11 +144,43 @@ checked by the library: this is the responsibility of the user of the library,
 including when the built-in array and slice `Attributes` implementations are
 used.
 
+### Comments and processing instructions
+
+`Comment` writes `<!--...-->` and `ProcessingInstruction` writes `<?target data?>`.
+Their content is validated at construction and written verbatim; no escaping is
+needed inside these constructs.
+
+```rust
+use kus_xml::{Comment, ProcessingInstruction, Writable};
+
+let comment = Comment::try_from("a & b < c").unwrap();
+let instruction =
+    ProcessingInstruction::try_new("xml-stylesheet", Some("href=\"style.xsl\"")).unwrap();
+
+let mut output = String::new();
+block_on(comment.write(&mut output)).unwrap(); // `block_on` from the first example
+block_on(instruction.write(&mut output)).unwrap();
+
+assert_eq!(
+    output,
+    "<!--a & b < c--><?xml-stylesheet href=\"style.xsl\"?>"
+);
+```
+
+`Comment::try_from` rejects XML-forbidden characters, `--` and a trailing `-`.
+A PI target must satisfy the XML `Name` grammar and must not be `xml` in any
+ASCII case. PI data must contain XML characters and must not contain `?>`.
+`ProcessingInstruction::try_new` validates both parts together; the
+`ProcessingInstruction::try_from((target, data))` tuple form is equivalent and
+also accepts `Option<Data>` (for example, `None::<&str>`). A PI with no data
+writes `<?target?>`.
+
 ### Validation and escaping
 
-`XmlStr`, `XmlName`, `XmlVersion` and `XmlEncoding` are aliases of the generic
-`Validated<S, R>` type. Each rule `R` implements `XmlRule` and lives in its own
-submodule of `str`. Custom rules can be used with `Validated` directly.
+`XmlStr`, `XmlName`, `XmlVersion`, `XmlEncoding`, `XmlComment`, `XmlPiTarget` and
+`XmlPiData` are aliases of the generic `Validated<S, R>` type. Each rule `R`
+implements `XmlRule` and lives in its own submodule of `str`. Custom rules can
+be used with `Validated` directly.
 
 Validated wrappers are created with their inherent `try_from` methods:
 
@@ -160,13 +192,22 @@ Validated wrappers are created with their inherent `try_from` methods:
   validates `EncName`. These are the types of the `version` and `encoding`
   fields of `DocumentDeclaration`.
 - `AttributeValue::try_from` wraps `XmlStr` and checks XML characters.
+- `Comment::try_from` wraps `XmlComment`, which checks XML characters, rejects
+  `--` and rejects a trailing `-`.
+- `ProcessingInstructionTarget::try_from` wraps `XmlPiTarget`, which checks the
+  `Name` grammar and rejects `xml` in any ASCII case.
+  `ProcessingInstructionData::try_from` wraps `XmlPiData`, which checks XML
+  characters and rejects `?>`.
 - The optional `standalone` field writes `yes` or `no`.
 - Every wrapper listed above has an `unchecked` constructor that skips
-  validation; the caller is then responsible for supplying XML-valid input.
+  validation, as do `ProcessingInstruction` and `Comment`; the caller is then
+  responsible for supplying XML-valid input.
 
 `TextContent::Escaped`, unchecked names and all raw `T` values are stored as-is,
 so callers must supply XML 1.0 characters; element and attribute names must also
-follow the XML `Name` grammar. Escaping rules:
+follow the XML `Name` grammar. Comment and PI values are also written as-is, but
+their validated constructors enforce the additional restrictions above.
+Escaping rules:
 
 | Value | Behavior |
 | --- | --- |
@@ -180,9 +221,10 @@ sequence in character data. Empty elements are written as `<name></name>`.
 ### Spec compliance tests
 
 `tests/xml_spec.rs` covers the XML 1.0 `Char` and `Name` productions, declaration
-syntax (including `standalone`), attribute-value normalization, and
-character-data escaping. See [docs/type-safety.md](docs/type-safety.md) for the
-exact guarantees and limitations. Run everything with:
+syntax (including `standalone`), attribute-value normalization, character-data
+escaping, comments and processing instructions. See
+[docs/type-safety.md](docs/type-safety.md) for the exact guarantees and
+limitations. Run everything with:
 
 ```sh
 just check

@@ -7,10 +7,12 @@ use std::{
 };
 
 use kus_xml::{
-    AsyncWrite, Attribute, AttributeName, AttributeValue, Attributes, Document,
+    AsyncWrite, Attribute, AttributeName, AttributeValue, Attributes, Comment, Document,
     DocumentDeclaration, Element, ElementContent, ElementName, Elements, InvalidAttributeNameError,
-    InvalidAttributeValueError, InvalidElementNameError, Standalone, TextContent, Writable,
-    WriteAttributes, WriteElements, XmlEncoding, XmlStr, XmlVersion,
+    InvalidAttributeValueError, InvalidCommentError, InvalidElementNameError,
+    InvalidProcessingInstructionError, ProcessingInstruction, ProcessingInstructionData,
+    ProcessingInstructionTarget, Standalone, TextContent, Writable, WriteAttributes, WriteElements,
+    XmlEncoding, XmlStr, XmlVersion,
 };
 
 fn block_on<F: Future>(future: F) -> F::Output {
@@ -425,7 +427,132 @@ fn empty_child_collection_writes_nothing() {
 }
 
 #[test]
+fn comments_are_written_verbatim_between_delimiters() {
+    let comment = Comment::try_from(" a & b < c > d ").unwrap();
+
+    let mut output = String::new();
+    block_on(comment.write(&mut output)).unwrap();
+
+    assert_eq!(output, "<!-- a & b < c > d -->");
+
+    let empty = Comment::try_from("").unwrap();
+    let mut output = String::new();
+    block_on(empty.write(&mut output)).unwrap();
+    assert_eq!(output, "<!---->");
+}
+
+#[test]
+fn comments_reject_forbidden_hyphens_and_xml_characters() {
+    for invalid in ["-", "a-", "a--b", "--", "a\u{0000}", "a\u{FFFE}"] {
+        assert!(
+            Comment::try_from(invalid).is_err(),
+            "comment {invalid:?} must be rejected"
+        );
+    }
+
+    assert_eq!(Comment::try_from("a--b").unwrap_err(), InvalidCommentError);
+    assert_eq!(Comment::try_from("-a").unwrap().as_str(), "-a");
+}
+
+#[test]
+fn processing_instructions_write_target_and_data() {
+    let with_data =
+        ProcessingInstruction::try_new("xml-stylesheet", Some("href=\"style.xsl\"")).unwrap();
+
+    let mut output = String::new();
+    block_on(with_data.write(&mut output)).unwrap();
+    assert_eq!(output, "<?xml-stylesheet href=\"style.xsl\"?>");
+
+    let without_data = ProcessingInstruction::try_new("target", None::<&str>).unwrap();
+    let mut output = String::new();
+    block_on(without_data.write(&mut output)).unwrap();
+    assert_eq!(output, "<?target?>");
+
+    let from_tuple = ProcessingInstruction::try_from(("target", "data")).unwrap();
+    let mut output = String::new();
+    block_on(from_tuple.write(&mut output)).unwrap();
+    assert_eq!(output, "<?target data?>");
+}
+
+#[test]
+fn processing_instructions_validate_target_and_data() {
+    for target in [
+        "",
+        "xml",
+        "XML",
+        "xMl",
+        "1target",
+        "bad target",
+        "bad\u{0001}",
+    ] {
+        assert!(
+            ProcessingInstructionTarget::try_from(target).is_err(),
+            "target {target:?} must be rejected"
+        );
+        assert!(
+            ProcessingInstruction::try_new(target, Some("data")).is_err(),
+            "target {target:?} must be rejected"
+        );
+    }
+
+    for data in ["bad ?> data", "?>", "bad\u{000B}", "bad\u{FFFF}"] {
+        assert!(
+            ProcessingInstructionData::try_from(data).is_err(),
+            "data {data:?} must be rejected"
+        );
+        assert!(
+            ProcessingInstruction::try_new("target", Some(data)).is_err(),
+            "data {data:?} must be rejected"
+        );
+    }
+
+    assert_eq!(
+        ProcessingInstruction::try_new("xml", Some("?>")).unwrap_err(),
+        InvalidProcessingInstructionError
+    );
+    assert_eq!(
+        ProcessingInstructionTarget::try_from("x-m_l")
+            .unwrap()
+            .as_str(),
+        "x-m_l"
+    );
+    assert_eq!(
+        ProcessingInstructionData::try_from("a?b>c")
+            .unwrap()
+            .as_str(),
+        "a?b>c"
+    );
+}
+
+#[test]
+fn unchecked_comment_and_processing_instruction_preserve_input() {
+    let comment = Comment::unchecked("raw--value-");
+    assert_eq!(comment.as_str(), "raw--value-");
+    let comment: &str = comment.into();
+    assert_eq!(comment, "raw--value-");
+
+    let instruction = ProcessingInstruction::unchecked("xml", Some("unclosed ?>"));
+    assert_eq!(instruction.target.as_str(), "xml");
+    assert_eq!(
+        instruction
+            .data
+            .as_ref()
+            .map(ProcessingInstructionData::as_str),
+        Some("unclosed ?>")
+    );
+}
+
+#[test]
 fn writer_errors_are_propagated() {
+    assert!(block_on(Comment::unchecked("text").write(&mut FailingWriter)).is_err());
+    assert!(
+        block_on(
+            ProcessingInstruction::try_new("target", Some("data"))
+                .unwrap()
+                .write(&mut FailingWriter)
+        )
+        .is_err()
+    );
     assert!(block_on(TextContent::Unescaped("text").write(&mut FailingWriter)).is_err());
     assert!(
         block_on(

@@ -1,10 +1,14 @@
 use core::fmt;
 
+mod comment;
 mod declaration;
 mod elements;
+mod processing_instruction;
 
+pub use comment::*;
 pub use declaration::*;
 pub use elements::*;
+pub use processing_instruction::*;
 
 use crate::{AsyncWrite, Writable};
 
