@@ -2,12 +2,18 @@ use core::{fmt, ops::Deref};
 
 use thiserror::Error;
 
-use crate::{AsyncWrite, InvalidXmlNameError, InvalidXmlStrError, Writable, XmlName, XmlStr};
+use crate::{
+    AsyncWrite, InvalidXmlNameError, InvalidXmlStrError, QualifiedName, Writable, XmlName, XmlStr,
+};
 
 /// A single XML attribute.
 ///
-/// The types of fields are generic to be able to represent attributes
-/// with owned and borrowed fields.
+/// ```xml
+/// <greeting lang="en">Hello</greeting>
+/// ```
+///
+/// In this example the attribute is `lang="en"`. The types of fields are
+/// generic to be able to represent attributes with owned and borrowed fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Attribute<Name = &'static str, Value = &'static str> {
     /// Attribute name.
@@ -31,8 +37,13 @@ where
 
 /// Name of an attribute.
 ///
-/// Validation checks the full XML 1.0 `Name` grammar, including the
-/// `NameStartChar` and `NameChar` character ranges.
+/// ```xml
+/// <greeting lang="en">Hello</greeting>
+/// ```
+///
+/// In this example the attribute name is `lang`. Validation checks the full
+/// XML 1.0 `Name` grammar, including the `NameStartChar` and `NameChar`
+/// character ranges.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttributeName<S = &'static str>(XmlName<S>);
 
@@ -74,6 +85,15 @@ impl<S: AsRef<str>> AttributeName<S> {
     }
 }
 
+impl<S: AsRef<str>> AttributeName<QualifiedName<S>> {
+    /// Creates an attribute name from an already validated qualified name.
+    ///
+    /// Use [`QualifiedName::try_from`] to validate the prefix and local part.
+    pub fn from_qualified(name: QualifiedName<S>) -> Self {
+        Self(XmlName::unchecked(name))
+    }
+}
+
 impl<S: Writable> Writable for AttributeName<S> {
     async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
         self.0.write(write).await
@@ -93,6 +113,11 @@ impl From<InvalidXmlNameError> for InvalidAttributeNameError {
 
 /// A validated XML attribute value.
 ///
+/// ```xml
+/// <greeting lang="en &amp; &quot;US&quot;">Hello</greeting>
+/// ```
+///
+/// In this example the value is `en &amp; &quot;US&quot;` in the source text.
 /// The value is stored raw and escaped on write:
 /// - `&` -> `&amp;`
 /// - `<` -> `&lt;`

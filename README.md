@@ -29,7 +29,8 @@ Generation only; the crate is not published yet. The writer
 targets XML 1.0 (Fifth Edition, W3C Recommendation, 26 November 2008) text and
 UTF-8, does not convert between encodings, and does not parse XML or verify the
 bytes it produces. It currently covers declarations, elements, attributes, text
-content, nested elements, comments and processing instructions. See
+content, nested elements, comments, processing instructions, qualified names and
+namespace declarations. See
 [Type safety](docs/type-safety.md) for the exact guarantees. Progress is tracked in
 [GitHub issues](https://github.com/Vildanio/kus-xml/issues) and
 [GitHub milestones](https://github.com/Vildanio/kus-xml/milestones).
@@ -127,7 +128,8 @@ assert_eq!(output, "<greeting>Hello</greeting>");
 
 `WriteElementContent` exposes `element`, `text`, `comment` and
 `processing_instruction`; `WriteDocumentNode` exposes `comment` and
-`processing_instruction`; `WriteAttributes` exposes only `attribute`. These are
+`processing_instruction`; `WriteAttributes` exposes `attribute` and `namespace`.
+These are
 the building blocks for custom content, prolog/epilog and attribute collections.
 Duplicate attribute names are not checked; callers must ensure they are unique,
 including with the built-in array and slice `Attributes` implementations.
@@ -230,10 +232,52 @@ assert_eq!(
 );
 ```
 
+### Namespaces
+
+`QualifiedName::try_from` validates a prefix and local part as NCNames separated
+by one colon. Unprefixed names are accepted too. `ElementName::from_qualified`
+and `AttributeName::from_qualified` wrap a checked `QualifiedName`; raw names
+from `ElementName::try_from`, `AttributeName::try_from` and their `unchecked`
+constructors remain available.
+
+`NamespaceDeclaration::try_default` writes `xmlns="uri"`, and
+`NamespaceDeclaration::try_prefixed` writes `xmlns:prefix="uri"`. The namespace
+name is escaped as an attribute value. Prefix bindings are checked for reserved
+`xmlns`/`xml` forms and XML 1.0 forbids undeclaring a prefixed namespace.
+Bindings are not tracked across the document, so undeclared prefixes and
+duplicate declarations remain the caller's responsibility.
+
+```rust
+use kus_xml::{
+    Attribute, AttributeName, AttributeValue, Element, ElementName,
+    NamespaceDeclaration, QualifiedName, TextContent, Writable,
+};
+
+let element = Element {
+    name: ElementName::from_qualified(QualifiedName::try_from("p:root").unwrap()),
+    attributes: (
+        NamespaceDeclaration::try_prefixed("p", "urn:p").unwrap(),
+        [Attribute {
+            name: AttributeName::from_qualified(QualifiedName::try_from("p:id").unwrap()),
+            value: AttributeValue::try_from("42").unwrap(),
+        }],
+    ),
+    content: TextContent::Unescaped("content"),
+};
+
+let mut output = String::new();
+block_on(element.write(&mut output)).unwrap(); // `block_on` from the first example
+assert_eq!(
+    output,
+    "<p:root xmlns:p=\"urn:p\" p:id=\"42\">content</p:root>"
+);
+```
+
 ### Validation and escaping
 
-`XmlStr`, `XmlName`, `XmlVersion`, `XmlEncoding`, `XmlComment`, `XmlPiTarget` and
-`XmlPiData` are aliases of `Validated<S, R>`; rules live in the `str` module and
+`XmlStr`, `XmlName`, `XmlNcName`, `XmlPrefix`, `XmlLocalName`, `XmlNamespaceUri`,
+`XmlVersion`, `XmlEncoding`, `XmlComment`, `XmlPiTarget` and `XmlPiData` are
+aliases of `Validated<S, R>`; rules live in the `str` module and
 custom rules can be used directly. Wrappers expose inherent `try_from` and
 `unchecked` constructors. `TextContent::Escaped` and raw `T` values are stored
 as-is, so callers remain responsible for their XML validity. See
@@ -254,7 +298,7 @@ sequence in character data. Empty elements are written as `<name></name>`.
 
 `tests/xml_spec.rs` covers the XML 1.0 `Char` and `Name` productions, declaration
 syntax (including `standalone`), attribute-value normalization, character-data
-escaping, comments and processing instructions. See
+escaping, comments, processing instructions and namespace validation. See
 [docs/type-safety.md](docs/type-safety.md) for the exact guarantees and
 limitations. Run everything with:
 

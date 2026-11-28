@@ -13,6 +13,17 @@ gate are described in the [README](../README.md).
   string beginning with `NameStartChar` and containing only `NameChar`s. This
   includes the Unicode ranges from the specification, not just ASCII.
   `ElementName::try_from` and `AttributeName::try_from` wrap `XmlName`.
+- `XmlNcName::try_from`, `XmlPrefix::try_from` and `XmlLocalName::try_from`
+  reject colons and validate the NCName form used by namespace-qualified names.
+  `QualifiedName::try_from` accepts either an unprefixed NCName or exactly one
+  colon separating a valid prefix from a valid local name.
+  `ElementName::from_qualified` and `AttributeName::from_qualified` preserve
+  those validated parts while leaving raw names available.
+- `NamespaceDeclaration::try_default` and `NamespaceDeclaration::try_prefixed`
+  validate the prefix and namespace name, reject reserved `xmlns` bindings and
+  invalid `xml` bindings, reject the reserved `xmlns` namespace name, and reject
+  prefix undeclarations in XML 1.0. Their `write` output escapes the namespace
+  name as an attribute value.
 - `AttributeValue::write` produces a valid `AttValue` for CDATA-style attributes:
   `&`, `<`, `"` and `'` are escaped, and tab, LF and CR are each written as one
   space. The value is written in double quotes.
@@ -58,15 +69,18 @@ gate are described in the [README](../README.md).
   implementations write every attribute they are given, so callers must ensure
   names are unique. Repeating an attribute name produces a start tag that is
   not well-formed.
-- Namespaces are not validated. `:` is accepted as a `NameChar`, but prefix
-  bindings, `xmlns` attributes, undeclared prefixes and reserved `xml*` names
-  are not checked. The XML Namespaces specification is out of scope.
+- Namespace bindings are not tracked across a document. Undeclared prefixes,
+  duplicate declarations and whether a prefix is in scope at a given element
+  are not checked. Raw `ElementName` and `AttributeName` values may still
+  contain a colon without namespace validation, and `unchecked` constructors
+  bypass every namespace check.
 - `TextContent::Escaped` is written verbatim. The caller must ensure it contains
   only XML `Char`s, no literal `&` or `<`, and no `]]>` sequence.
 - `unchecked` constructors on `XmlStr`, `XmlName`, `XmlVersion`, `XmlEncoding`,
   `XmlComment`, `XmlPiTarget`, `XmlPiData`, `ElementName`, `AttributeName`,
-  `AttributeValue`, `Comment`, `ProcessingInstructionTarget`,
-  `ProcessingInstructionData` and `ProcessingInstruction`, and raw `T` values
+  `AttributeValue`, `QualifiedName`, `NamespaceDeclaration`, `Comment`,
+  `ProcessingInstructionTarget`, `ProcessingInstructionData` and
+  `ProcessingInstruction`, and raw `T` values
   stored in `TextContent`, bypass validation. The caller is responsible for
   their XML validity.
 - The writer does not insert whitespace between adjacent prolog, element or

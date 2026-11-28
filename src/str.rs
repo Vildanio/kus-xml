@@ -8,6 +8,8 @@ pub mod comment;
 pub mod encoding;
 /// Validation rule for the XML `Name` production.
 pub mod name;
+/// Validation rules for XML namespace names and qualified-name parts.
+pub mod namespace;
 /// Validation rules for XML processing instructions.
 pub mod processing_instruction;
 /// Validation rule for the XML `VersionNum` production.
@@ -17,6 +19,10 @@ pub use char::{InvalidXmlStrError, XmlStrRule};
 pub use comment::{InvalidXmlCommentError, XmlCommentRule};
 pub use encoding::{InvalidXmlEncodingError, XmlEncodingRule};
 pub use name::{InvalidXmlNameError, XmlNameRule};
+pub use namespace::{
+    InvalidXmlLocalNameError, InvalidXmlNamespaceUriError, InvalidXmlNcNameError,
+    InvalidXmlPrefixError, XmlLocalNameRule, XmlNamespaceUriRule, XmlNcNameRule, XmlPrefixRule,
+};
 pub use processing_instruction::{
     InvalidXmlPiDataError, InvalidXmlPiTargetError, XmlPiDataRule, XmlPiTargetRule,
 };
@@ -92,6 +98,18 @@ pub type XmlStr<S> = Validated<S, XmlStrRule>;
 
 /// A string validated against the XML `Name` production.
 pub type XmlName<S> = Validated<S, XmlNameRule>;
+
+/// A string validated against the XML Namespaces `NCName` production.
+pub type XmlNcName<S> = Validated<S, XmlNcNameRule>;
+
+/// A string validated for use as an XML namespace prefix.
+pub type XmlPrefix<S> = Validated<S, XmlPrefixRule>;
+
+/// A string validated for use as the local part of a qualified XML name.
+pub type XmlLocalName<S> = Validated<S, XmlLocalNameRule>;
+
+/// A string validated for use as an XML namespace name.
+pub type XmlNamespaceUri<S> = Validated<S, XmlNamespaceUriRule>;
 
 /// A string validated against the XML `VersionNum` production.
 pub type XmlVersion<S> = Validated<S, XmlVersionRule>;

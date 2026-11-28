@@ -4,11 +4,15 @@ mod element_content;
 pub use attributes::*;
 pub use element_content::*;
 
-use crate::{AsyncWrite, InvalidXmlNameError, Writable, XmlName};
+use crate::{AsyncWrite, InvalidXmlNameError, QualifiedName, Writable, XmlName};
 use core::{fmt, ops::Deref};
 use thiserror::Error;
 
 /// An XML element: a name, validated attributes and its content.
+///
+/// ```xml
+/// <greeting lang="en">Hello</greeting>
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Element<Name, Attrs, C> {
     /// Element name; must be a valid XML `Name`.
@@ -47,8 +51,13 @@ where
 
 /// Name of an element.
 ///
-/// Validation checks the full XML 1.0 `Name` grammar, including the
-/// `NameStartChar` and `NameChar` character ranges.
+/// ```xml
+/// <greeting lang="en">Hello</greeting>
+/// ```
+///
+/// In this example the element name is `greeting`. Validation checks the full
+/// XML 1.0 `Name` grammar, including the `NameStartChar` and `NameChar`
+/// character ranges.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ElementName<S = &'static str>(XmlName<S>);
 
@@ -87,6 +96,15 @@ impl<S: AsRef<str>> ElementName<S> {
     /// Returns the name as a string slice.
     pub fn as_str(&self) -> &str {
         self.0.as_str()
+    }
+}
+
+impl<S: AsRef<str>> ElementName<QualifiedName<S>> {
+    /// Creates an element name from an already validated qualified name.
+    ///
+    /// Use [`QualifiedName::try_from`] to validate the prefix and local part.
+    pub fn from_qualified(name: QualifiedName<S>) -> Self {
+        Self(XmlName::unchecked(name))
     }
 }
 

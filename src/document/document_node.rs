@@ -4,6 +4,10 @@ use crate::{AsyncWrite, Comment, ProcessingInstruction, Writable};
 
 /// A node that can be written in a document prolog or epilog.
 ///
+/// ```xml
+/// <!--before--><root></root><?after data?>
+/// ```
+///
 /// XML permits comments and processing instructions around the document element,
 /// but not character data or additional elements. [`Comment`] and
 /// [`ProcessingInstruction`] implement this trait; collections of them and

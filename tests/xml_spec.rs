@@ -10,9 +10,11 @@ use kus_xml::{
     AsyncWrite, Attribute, AttributeName, AttributeValue, Attributes, Comment, Document,
     DocumentDeclaration, DocumentNode, Element, ElementContent, ElementName,
     InvalidAttributeNameError, InvalidAttributeValueError, InvalidCommentError,
-    InvalidElementNameError, InvalidProcessingInstructionError, ProcessingInstruction,
-    ProcessingInstructionData, ProcessingInstructionTarget, Standalone, TextContent, Writable,
-    WriteAttributes, WriteDocumentNode, WriteElementContent, XmlEncoding, XmlStr, XmlVersion,
+    InvalidElementNameError, InvalidNamespaceDeclarationError, InvalidProcessingInstructionError,
+    InvalidQualifiedNameError, NamespaceDeclaration, ProcessingInstruction,
+    ProcessingInstructionData, ProcessingInstructionTarget, QualifiedName, Standalone, TextContent,
+    Writable, WriteAttributes, WriteDocumentNode, WriteElementContent, XmlEncoding, XmlLocalName,
+    XmlNamespaceUri, XmlPrefix, XmlStr, XmlVersion,
 };
 
 fn block_on<F: Future>(future: F) -> F::Output {
@@ -245,6 +247,147 @@ fn element_name_validation_and_unchecked_wrappers() {
     let value = AttributeValue::unchecked("not\u{0000}valid");
     assert_eq!(value.as_str(), "not\u{0000}valid");
     assert_eq!(value.into_inner(), "not\u{0000}valid");
+}
+
+#[test]
+fn namespace_prefixes_and_local_names_are_validated() {
+    for valid in ["p", "xml", "_p", "\u{E9}p"] {
+        assert!(
+            XmlPrefix::try_from(valid).is_ok(),
+            "prefix {valid:?} must be accepted"
+        );
+    }
+
+    for invalid in ["", "1p", "p:q", "p q", "xmlns", "XMLNS", "\u{0001}p"] {
+        assert!(
+            XmlPrefix::try_from(invalid).is_err(),
+            "prefix {invalid:?} must be rejected"
+        );
+    }
+
+    for valid in ["local", "_local", "l-1"] {
+        assert!(
+            XmlLocalName::try_from(valid).is_ok(),
+            "local name {valid:?} must be accepted"
+        );
+    }
+
+    for invalid in ["", "1local", "p:local", "bad name", "\u{0001}"] {
+        assert!(
+            XmlLocalName::try_from(invalid).is_err(),
+            "local name {invalid:?} must be rejected"
+        );
+    }
+}
+
+#[test]
+fn qualified_names_expose_validated_parts() {
+    let name = QualifiedName::try_from("p:local").unwrap();
+    assert_eq!(name.as_str(), "p:local");
+    assert_eq!(name.prefix().unwrap().as_str(), "p");
+    assert_eq!(name.local().as_str(), "local");
+    assert_writes(&name, "p:local");
+    assert_eq!(name.into_inner(), "p:local");
+
+    let plain = QualifiedName::try_from("local").unwrap();
+    assert!(plain.prefix().is_none());
+    assert_eq!(plain.local().as_str(), "local");
+
+    for invalid in [
+        "",
+        ":local",
+        "p:",
+        "p:q:r",
+        "1p:local",
+        "p:1local",
+        "xmlns:local",
+        "p:bad name",
+    ] {
+        assert_eq!(
+            QualifiedName::try_from(invalid).unwrap_err(),
+            InvalidQualifiedNameError,
+            "qualified name {invalid:?} must be rejected"
+        );
+    }
+}
+
+#[test]
+fn namespace_names_validate_uri_references() {
+    assert!(XmlNamespaceUri::try_from("https://example.com/a?b=1&c=2").is_ok());
+    assert!(XmlNamespaceUri::try_from("").is_ok());
+
+    for invalid in [
+        "urn:exa mple",
+        "urn:<x>",
+        "urn:{x}",
+        "urn:^",
+        "urn:\u{0001}",
+    ] {
+        assert!(
+            XmlNamespaceUri::try_from(invalid).is_err(),
+            "namespace name {invalid:?} must be rejected"
+        );
+    }
+}
+
+#[test]
+fn namespace_declarations_write_default_and_prefixed_forms() {
+    let default = NamespaceDeclaration::try_default("urn:default").unwrap();
+    assert_writes(&default, " xmlns=\"urn:default\"");
+
+    let prefixed = NamespaceDeclaration::try_prefixed("p", "urn:p&q").unwrap();
+    assert_writes(&prefixed, " xmlns:p=\"urn:p&amp;q\"");
+
+    let undeclared_default = NamespaceDeclaration::try_default("").unwrap();
+    assert_writes(&undeclared_default, " xmlns=\"\"");
+}
+
+#[test]
+fn namespace_declarations_reject_reserved_or_empty_bindings() {
+    assert_eq!(
+        NamespaceDeclaration::try_prefixed("xmlns", "urn:x").unwrap_err(),
+        InvalidNamespaceDeclarationError::ReservedPrefix
+    );
+    assert_eq!(
+        NamespaceDeclaration::try_prefixed("xml", "urn:x").unwrap_err(),
+        InvalidNamespaceDeclarationError::ReservedPrefix
+    );
+    assert_eq!(
+        NamespaceDeclaration::try_default("http://www.w3.org/2000/xmlns/").unwrap_err(),
+        InvalidNamespaceDeclarationError::ReservedNamespace
+    );
+    assert_eq!(
+        NamespaceDeclaration::try_prefixed("p", "").unwrap_err(),
+        InvalidNamespaceDeclarationError::EmptyPrefixBinding
+    );
+    assert_eq!(
+        NamespaceDeclaration::try_default("urn:\u{0001}").unwrap_err(),
+        InvalidNamespaceDeclarationError::NamespaceUri
+    );
+
+    assert!(
+        NamespaceDeclaration::try_prefixed("xml", "http://www.w3.org/XML/1998/namespace").is_ok()
+    );
+}
+
+#[test]
+fn qualified_names_write_as_element_and_attribute_names() {
+    let root = ElementName::from_qualified(QualifiedName::try_from("p:root").unwrap());
+    let id = AttributeName::from_qualified(QualifiedName::try_from("p:id").unwrap());
+    let namespace = NamespaceDeclaration::try_prefixed("p", "urn:p").unwrap();
+    let element = Element {
+        name: root,
+        attributes: (
+            namespace,
+            [Attribute {
+                name: id,
+                value: AttributeValue::try_from("42").unwrap(),
+            }],
+        ),
+        content: (),
+    };
+
+    assert_writes(&element, "<p:root xmlns:p=\"urn:p\" p:id=\"42\"></p:root>");
 }
 
 #[test]

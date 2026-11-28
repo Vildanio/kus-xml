@@ -5,6 +5,10 @@ use thiserror::Error;
 use crate::{AsyncWrite, InvalidXmlCommentError, Writable, XmlComment};
 
 /// A validated XML comment, written as `<!--...-->`.
+///
+/// ```xml
+/// <!--a note-->
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Comment<S = &'static str>(XmlComment<S>);
 

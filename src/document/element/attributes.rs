@@ -1,11 +1,18 @@
 mod attribute;
+mod namespace;
 pub use attribute::*;
+pub use namespace::*;
 
 use crate::{AsyncWrite, Writable};
 use core::{fmt, future::Future};
 
 /// A collection of attributes written in order.
 ///
+/// ```xml
+/// <root lang="en" xmlns:p="urn:p">text</root>
+/// ```
+///
+/// In this example the attributes are `lang="en"` and `xmlns:p="urn:p"`.
 /// Implementations are expected to conform to the XML specification and to
 /// handle attribute-name collisions.
 #[expect(
@@ -58,6 +65,13 @@ where
     }
 }
 
+impl<A: Attributes, B: Attributes> Attributes for (A, B) {
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteAttributes<'_, W>) -> fmt::Result {
+        self.0.write(write).await?;
+        self.1.write(write).await
+    }
+}
+
 /// Writes attributes into an underlying sink.
 #[derive(Debug, PartialEq, Eq)]
 pub struct WriteAttributes<'w, W> {
@@ -84,5 +98,21 @@ impl<'w, W: AsyncWrite> WriteAttributes<'w, W> {
         Value: AsRef<str>,
     {
         attribute.write(&mut *self.write)
+    }
+
+    /// Writes one namespace declaration preceded by a space.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the underlying sink fails.
+    pub fn namespace<'a, Prefix, Uri>(
+        &'a mut self,
+        declaration: &'a NamespaceDeclaration<Prefix, Uri>,
+    ) -> impl Future<Output = fmt::Result> + 'a
+    where
+        Prefix: AsRef<str>,
+        Uri: AsRef<str>,
+    {
+        Writable::write(declaration, &mut *self.write)
     }
 }

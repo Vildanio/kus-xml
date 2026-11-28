@@ -5,6 +5,10 @@ use core::{fmt, future::Future};
 
 /// Content that can be written inside an [`Element`].
 ///
+/// ```xml
+/// <root>text<!--note--><child></child></root>
+/// ```
+///
 /// `()` writes nothing; arrays and slices of any type implementing [`ElementContent`]
 /// write every node in order. [`TextContent`], [`Element`], [`Comment`] and
 /// [`ProcessingInstruction`] implement this trait, so callers can also define

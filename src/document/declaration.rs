@@ -4,6 +4,10 @@ use crate::{AsyncWrite, Writable, XmlEncoding, XmlVersion};
 
 /// The `<?xml ... ?>` declaration at the start of a document.
 ///
+/// ```xml
+/// <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+/// ```
+///
 /// [`DocumentDeclaration::default()`] uses version `1.0`, encoding `UTF-8` and
 /// no `standalone` pseudo-attribute.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +21,10 @@ pub struct DocumentDeclaration<Version = &'static str, Encoding = &'static str> 
 }
 
 /// Value of the `standalone` pseudo-attribute of an XML declaration.
+///
+/// ```xml
+/// standalone="yes"
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Standalone {
     /// Corresponds to `standalone="yes"`.

@@ -5,6 +5,7 @@ mod declaration;
 mod document_node;
 mod element;
 mod processing_instruction;
+mod qualified_name;
 mod text;
 
 pub use comment::*;
@@ -12,11 +13,17 @@ pub use declaration::*;
 pub use document_node::*;
 pub use element::*;
 pub use processing_instruction::*;
+pub use qualified_name::*;
 pub use text::*;
 
 use crate::{AsyncWrite, Writable};
 
 /// A complete XML document: optional declaration, prolog, root element and epilog.
+///
+/// ```xml
+/// <?xml version="1.0" encoding="UTF-8"?>
+/// <!--before--><root>text</root><?after data?>
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Document<Version, Encoding, Name, Attrs, C, Prolog = (), Epilog = ()> {
     /// Optional XML declaration written before the prolog and root element.

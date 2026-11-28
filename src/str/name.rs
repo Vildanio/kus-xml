@@ -32,7 +32,7 @@ impl XmlRule for XmlNameRule {
 }
 
 impl XmlNameRule {
-    fn is_name_start_char(c: char) -> bool {
+    pub(crate) fn is_name_start_char(c: char) -> bool {
         matches!(
             c,
             ':' | 'A'..='Z'
@@ -53,7 +53,7 @@ impl XmlNameRule {
         )
     }
 
-    fn is_name_char(c: char) -> bool {
+    pub(crate) fn is_name_char(c: char) -> bool {
         Self::is_name_start_char(c)
             || matches!(
                 c,

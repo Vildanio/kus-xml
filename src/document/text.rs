@@ -4,8 +4,13 @@ use crate::{AsyncWrite, Writable};
 
 /// Character data, either already escaped or escaped while writing.
 ///
-/// Both variants store `T` as-is; the caller must ensure it contains only
-/// characters allowed by XML 1.0.
+/// ```xml
+/// <note>Hello &amp; goodbye</note>
+/// ```
+///
+/// In this example the character data is `Hello &amp; goodbye`. Both variants
+/// store `T` as-is; the caller must ensure it contains only characters allowed
+/// by XML 1.0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextContent<T = &'static str> {
     /// Pre-escaped text, written verbatim.

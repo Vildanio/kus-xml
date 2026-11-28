@@ -51,7 +51,9 @@
 //!
 //! [`DocumentDeclaration::default()`] covers the common XML 1.0 / UTF-8 case.
 //! [`Comment`] and [`ProcessingInstruction`] are valid in prologs, epilogs and
-//! element content; see the README for more examples.
+//! element content. [`QualifiedName`] and [`NamespaceDeclaration`] add checked
+//! prefixes and namespace bindings; raw names remain supported. See the README
+//! for more examples.
 
 #![no_std]
 

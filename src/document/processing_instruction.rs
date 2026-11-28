@@ -7,6 +7,10 @@ use crate::{
 };
 
 /// A validated XML processing instruction, written as `<?target data?>`.
+///
+/// ```xml
+/// <?xml-stylesheet href="style.xsl"?>
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessingInstruction<Target = &'static str, Data = &'static str> {
     /// Application target of the instruction.
@@ -62,8 +66,13 @@ impl<Target: AsRef<str>, Data: AsRef<str>> Writable for ProcessingInstruction<Ta
 
 /// Application target of a processing instruction.
 ///
-/// Validation checks the full XML 1.0 `Name` grammar and rejects `xml` in any
-/// ASCII case, as reserved by the specification.
+/// ```xml
+/// <?xml-stylesheet href="style.xsl"?>
+/// ```
+///
+/// In this example the target is `xml-stylesheet`. Validation checks the full
+/// XML 1.0 `Name` grammar and rejects `xml` in any ASCII case, as reserved by
+/// the specification.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessingInstructionTarget<S = &'static str>(XmlPiTarget<S>);
 
@@ -123,8 +132,13 @@ impl From<InvalidXmlPiTargetError> for InvalidProcessingInstructionTargetError {
 
 /// Validated data of a processing instruction.
 ///
-/// The data consists of XML characters and must not contain `?>`, which would
-/// end the instruction early. It is written verbatim.
+/// ```xml
+/// <?xml-stylesheet href="style.xsl"?>
+/// ```
+///
+/// In this example the data is `href="style.xsl"`. The data consists of XML
+/// characters and must not contain `?>`, which would end the instruction early.
+/// It is written verbatim.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProcessingInstructionData<S = &'static str>(XmlPiData<S>);
 
