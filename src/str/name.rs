@@ -1,69 +1,37 @@
-use std::ops::Deref;
-
 use thiserror::Error;
 
-use crate::XmlStr;
+use super::{XmlRule, XmlStrRule};
 
-/// A string that satisfies the XML 1.0 `Name` production.
+/// Validation rule for the XML 1.0 `Name` production.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct XmlName<S>(S);
-
-impl<S> Deref for XmlName<S> {
-    type Target = S;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
+pub struct XmlNameRule;
 
 /// Error returned when a string is not a valid XML `Name`.
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 #[error("the string is not a valid XML name")]
 pub struct InvalidXmlNameError;
 
-impl<S: AsRef<str>> XmlName<S> {
-    /// Validates and wraps `value`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`InvalidXmlNameError`] if `value` contains characters forbidden
-    /// by XML 1.0 or does not match the XML `Name` production.
-    pub fn try_from(value: S) -> Result<Self, InvalidXmlNameError> {
-        if Self::is_valid(value.as_ref()) {
-            Ok(Self(value))
+impl XmlRule for XmlNameRule {
+    type Error = InvalidXmlNameError;
+
+    fn validate(value: &str) -> Result<(), Self::Error> {
+        let mut chars = value.chars();
+        let Some(first) = chars.next() else {
+            return Err(InvalidXmlNameError);
+        };
+
+        if XmlStrRule::validate(value).is_ok()
+            && Self::is_name_start_char(first)
+            && chars.all(Self::is_name_char)
+        {
+            Ok(())
         } else {
             Err(InvalidXmlNameError)
         }
     }
+}
 
-    /// Creates an XML name without validation.
-    ///
-    /// The caller is responsible for supplying a valid XML `Name`.
-    pub fn unchecked(value: S) -> Self {
-        Self(value)
-    }
-
-    /// Returns the wrapped value.
-    pub fn into(self) -> S {
-        self.0
-    }
-
-    /// Returns the name as a string slice.
-    pub fn as_str(&self) -> &str {
-        self.0.as_ref()
-    }
-
-    fn is_valid(value: &str) -> bool {
-        let mut chars = value.chars();
-        let Some(first) = chars.next() else {
-            return false;
-        };
-
-        XmlStr::try_from(value).is_ok()
-            && Self::is_name_start_char(first)
-            && chars.all(Self::is_name_char)
-    }
-
+impl XmlNameRule {
     fn is_name_start_char(c: char) -> bool {
         matches!(
             c,

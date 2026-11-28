@@ -1,12 +1,6 @@
-mod encoding;
-mod version;
-
-pub use encoding::{InvalidXmlEncodingError, XmlEncoding};
-pub use version::{InvalidXmlVersionError, XmlVersion};
-
 use std::fmt::{self, Write};
 
-use crate::Writable;
+use crate::{Writable, XmlEncoding, XmlVersion};
 
 /// The `<?xml ... ?>` declaration at the start of a document.
 ///

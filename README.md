@@ -93,6 +93,10 @@ used.
 
 ### Validation and escaping
 
+`XmlStr`, `XmlName`, `XmlVersion` and `XmlEncoding` are aliases of the generic
+`Validated<S, R>` type. Each rule `R` implements `XmlRule` and lives in its own
+submodule of `str`. Custom rules can be used with `Validated` directly.
+
 Validated wrappers are created with their inherent `try_from` methods:
 
 - `XmlStr::try_from` rejects XML-forbidden control characters and `U+FFFE` /

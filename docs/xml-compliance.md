@@ -62,7 +62,9 @@ encodings.
 ## Functionality implemented
 
 - Validated wrappers with inherent `try_from` constructors and `unchecked`
-  alternatives, including `XmlName`, `XmlVersion` and `XmlEncoding`.
+  alternatives. `XmlStr`, `XmlName`, `XmlVersion` and `XmlEncoding` are aliases
+  of `Validated<S, R>`; each rule implements `XmlRule` and has its own submodule
+  in `str`.
 - Element names, attribute names and attribute values, with generic borrowed or
   owned storage.
 - `ElementContent` with three cases: no content, text, or child elements.

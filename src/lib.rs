@@ -45,13 +45,12 @@
 //! [`ElementContent::Elements`]; `()` represents no children. See the README
 //! for nested-element examples.
 
+pub mod str;
+
 mod document;
-mod xml_name;
-mod xml_str;
 
 pub use document::*;
-pub use xml_name::*;
-pub use xml_str::*;
+pub use str::*;
 
 use core::fmt;
 use std::fmt::Write;
