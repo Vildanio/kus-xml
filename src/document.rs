@@ -11,7 +11,9 @@ use crate::Writable;
 /// A complete XML document: declaration plus root element.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Document<V, E, R> {
+    /// Optional XML declaration written before the root element.
     pub declaration: Option<DocumentDeclaration<V, E>>,
+    /// Describes the root element and its content.
     pub root: R,
 }
 

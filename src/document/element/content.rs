@@ -3,10 +3,14 @@ use std::fmt::{self, Write};
 use crate::{Elements, Writable, WriteElements};
 
 /// Content of an element: either escaped text or borrowed child elements.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ElementContent<Text, Elem> {
+    /// No content: the element is written as an empty start/end tag pair.
     None,
+    /// Character data, escaped while writing.
     Text(TextContent<Text>),
+    /// Child elements described by an [`Elements`] implementation.
     Elements(Elem),
 }
 
@@ -24,28 +28,36 @@ where
     }
 }
 
+/// Raw character data, escaped while writing.
+///
+/// `T` is stored as-is; the caller must ensure it contains only characters
+/// allowed by XML 1.0.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TextContent<T>(pub T);
+pub enum TextContent<T> {
+    /// Escaped string.
+    Escaped(T),
+    /// Unescaped string, which will be escaped during writing.
+    Unescaped(T),
+}
 
 impl<T> Writable for TextContent<T>
 where
     T: AsRef<str>,
 {
     fn write(&self, write: &mut impl Write) -> fmt::Result {
-        let value = self.0.as_ref();
-
-        for c in value.chars() {
-            match c {
-                '&' => write.write_str("&amp;")?,
-                '<' => write.write_str("&lt;")?,
-                '>' => write.write_str("&gt;")?,
-                c => {
-                    let mut buf = [0_u8; 4];
-                    let encoded = c.encode_utf8(&mut buf);
-                    write.write_str(encoded)?;
+        match self {
+            TextContent::Escaped(escaped) => write.write_str(escaped.as_ref()),
+            TextContent::Unescaped(unescaped) => {
+                for c in unescaped.as_ref().chars() {
+                    match c {
+                        '&' => write.write_str("&amp;")?,
+                        '<' => write.write_str("&lt;")?,
+                        '>' => write.write_str("&gt;")?,
+                        c => write.write_char(c)?,
+                    }
                 }
+                Ok(())
             }
         }
-        Ok(())
     }
 }

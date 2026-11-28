@@ -1,85 +1,119 @@
 # kus-xml
 
-A no-fluff, zero-copy, declarative XML writer for Rust.
+A declarative, zero-copy XML writer for Rust.
 
-Describe the document with borrowed strings and slices, then stream it into any
-`std::io::Write`. Attributes and children are held by reference, so no DOM or
-intermediate buffer is built.
+Values are validated once, stored as borrowed strings or collections of your
+choosing, and streamed straight into any `std::fmt::Write` (for example,
+`String`). No DOM or intermediate buffer is built.
 
 ## Usage
 
 ```rust
 use kus_xml::{
-    Attribute, AttributeValue, Attributes, Document, DocumentDecl, Element, ElementContent,
-    FormattingOptions, TextContent, XmlStr,
+    Attribute, AttributeName, AttributeValue, DocumentDeclaration, TextContent, Writable,
 };
 
-let attributes = [Attribute {
-    name: XmlStr::try_from("id").unwrap(),
-    value: AttributeValue::try_from("42").unwrap(),
-}];
-
-let document = Document {
-    declaration: DocumentDecl {
-        version: "1.0",
-        encoding: "UTF-8",
-    },
-    root: Element {
-        name: XmlStr::try_from("root").unwrap(),
-        attributes: Attributes::try_from(attributes.as_slice()).unwrap(),
-        content: ElementContent::Text(TextContent::try_from("Hello & goodbye").unwrap()),
-    },
+let declaration = DocumentDeclaration {
+    version: AttributeValue::try_from("1.0").unwrap(),
+    encoding: AttributeValue::try_from("UTF-8").unwrap(),
 };
 
-let mut output = Vec::new();
-document
-    .write(&mut output, &FormattingOptions::default())
-    .unwrap();
+let mut output = String::new();
+declaration.write(&mut output).unwrap();
+
+let attribute = Attribute {
+    name: AttributeName::try_from("lang").unwrap(),
+    value: AttributeValue::try_from("en & \"US\"").unwrap(),
+};
+output.push_str("<greeting");
+attribute.write(&mut output).unwrap();
+output.push('>');
+TextContent("Hello & goodbye").write(&mut output).unwrap();
+output.push_str("</greeting>");
+
 assert_eq!(
-    String::from_utf8(output).unwrap(),
-    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><root id=\"42\">Hello &amp; goodbye</root>"
+    output,
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+     <greeting lang=\"en &amp; &quot;US&quot;\">Hello &amp; goodbye</greeting>"
 );
-
-let name: &str = document.root.name.into();
-assert_eq!(name, "root");
 ```
 
-### Formatting
+All serializable items implement the `Writable` trait, whose `write` method
+returns `fmt::Result`. The crate writes into `std::fmt::Write`, not
+`std::io::Write`.
 
-`Document::write` and `Element::write` take `FormattingOptions`. Its default
-value uses double-quoted attributes and self-closing empty elements; pass a
-custom value to change this. `Attribute::write` takes only
-`AttributeValueQuotes`; `DocumentDecl::write` and `TextContent::write` need no
-options:
+### Elements and documents
+
+`Element` combines a name, an attributes collection implementing `Attributes`,
+and an `ElementContent` value. `Document` adds an optional `DocumentDeclaration`
+and a root type implementing `Elements`.
 
 ```rust
-use kus_xml::{AttributeValueQuotes, FormattingOptions, SingleElementStyle};
+use std::fmt;
 
-let options = FormattingOptions {
-    attribute_value_quotes: AttributeValueQuotes::SingleQuotes,
-    single_element_style: SingleElementStyle::DoubleTag,
+use kus_xml::{Element, ElementContent, Elements, TextContent, Writable, WriteElements};
+
+// A root (or childless element) can describe an empty element list.
+struct NoChildren;
+
+impl Elements for NoChildren {
+    fn write<W>(&self, _: &mut WriteElements<W>) -> fmt::Result {
+        Ok(())
+    }
+}
+
+let content: ElementContent<_, NoChildren> = ElementContent::Text(TextContent("Hello"));
+let element = Element {
+    name: "greeting",
+    attributes: (),
+    content,
 };
-// document.write(&mut output, &options)?;
+
+let mut output = String::new();
+element.write(&mut output).unwrap();
+assert_eq!(output, "<greeting>Hello</greeting>");
 ```
 
-### Validation
+`WriteElements::element` and `WriteAttributes::attribute` are the building
+blocks for custom `Elements` and `Attributes` implementations. Attribute
+collections are written in order; duplicate names are not rejected.
 
-The validated string types in `kus_xml` borrow their input and reject invalid characters.
-Construct them with `TryFrom<&str>`. The only way to read the underlying string is
-`From<T> for &str` (for example, `let value: &str = xml_str.into()`).
-Escaping is done while writing:
+### Validation and escaping
 
-- `XmlStr` — no XML-forbidden control characters or noncharacters
-- `AttributeValue` — escaped `&`, `<` and quotes; tab, line feed and carriage return become a space
-- `TextContent` — escaped `&`, `<`, `>`; quotes left as-is
-- `CommentStr` — no `--` and no trailing `-`
+Validated wrappers are created with their inherent `try_from` methods:
 
-`Attributes::try_from(&[Attribute])` rejects duplicate attribute names.
+- `XmlStr::try_from` rejects XML-forbidden control characters and `U+FFFE` /
+  `U+FFFF`.
+- `AttributeName::try_from` and `AttributeValue::try_from` wrap `XmlStr` and
+  return a specific error type. They check XML characters, not the full XML
+  `Name` grammar.
+- Each type also has an `unchecked` constructor that skips validation; the
+  caller is then responsible for supplying XML-valid input.
+
+`TextContent`, element names and unchecked attribute names are stored raw, so
+callers must supply valid XML `Name`s and XML 1.0 characters for them. Escaping
+happens while writing:
+
+| Value | Behavior |
+| --- | --- |
+| Attribute value | `&` → `&amp;`, `<` → `&lt;`, `"` → `&quot;`, `'` → `&apos;`; tab, LF and CR each become one space; `>` is left as-is |
+| Text content | `&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`; quotes are left as-is |
+
+Escaping `>` in text also prevents the forbidden `]]>` sequence in character
+data. Empty elements are written as `<name></name>`.
+
+### Spec compliance tests
+
+`tests/xml_spec.rs` covers the XML 1.0 `Char` production, declaration syntax,
+attribute-value normalization, and character-data escaping. Run everything with:
+
+```sh
+cargo test
+cargo clippy --all-targets
+```
 
 ### Memory model
-There are 3 generics in this library:
-- `S`  - type of reference which holds string data.
-- `ES` - type of collection which holds sets of elements.
-- `AS` - type of collection which holds sets of attributes.
 
-They are essential to keep API declarative and efficient at the same time.
+The generic parameters of `Document`, `Element`, and the validated wrappers let
+you choose borrowed or owned storage without forcing allocation. The library
+only writes to the formatter you provide and never builds an intermediate tree.

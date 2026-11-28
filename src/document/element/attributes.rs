@@ -7,7 +7,15 @@ use thiserror::Error;
 
 use crate::{InvalidXmlStrError, Writable, XmlStr};
 
+/// A collection of attributes written in order.
+///
+/// It is assumed that implementation conforms xml spec and handles attribute name collisions.
 pub trait Attributes {
+    /// Writes the attributes into `writer`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the underlying formatter fails.
     fn write<W: Write>(&self, writer: &mut WriteAttributes<W>) -> fmt::Result;
 }
 
@@ -19,7 +27,7 @@ impl Attributes for () {
 
 impl<T: Attributes> Attributes for &[T] {
     fn write<W: Write>(&self, write: &mut WriteAttributes<W>) -> fmt::Result {
-        for attribute in self.iter() {
+        for attribute in *self {
             attribute.write(write)?;
         }
 
@@ -27,15 +35,28 @@ impl<T: Attributes> Attributes for &[T] {
     }
 }
 
+/// Writes attributes into an underlying formatter.
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WriteAttributes<W> {
     out: W,
 }
 
 impl<W: Write> WriteAttributes<W> {
+    /// Creates a writer around `out`.
     pub fn new(out: W) -> Self {
         Self { out }
     }
 
+    /// Writes one attribute preceded by a space.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the underlying formatter fails.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the by-value parameter is part of the existing public API"
+    )]
     pub fn attribute(
         &mut self,
         attribute: Attribute<impl Writable, impl AsRef<str>>,
@@ -57,15 +78,17 @@ pub struct Attribute<Name, Value> {
 }
 
 impl<Name: Writable, Value: AsRef<str>> Writable for Attribute<Name, Value> {
-    fn write(&self, mut write: &mut impl Write) -> fmt::Result {
+    fn write(&self, write: &mut impl Write) -> fmt::Result {
         write.write_str(" ")?;
-        self.name.write(&mut write)?;
+        self.name.write(&mut *write)?;
         write.write_str("=")?;
-        self.value.write(&mut write)
+        self.value.write(&mut *write)
     }
 }
 
 /// Name of an attribute.
+///
+/// Validation checks XML characters; the full XML `Name` grammar is not enforced.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttributeName<S>(XmlStr<S>);
 
@@ -88,8 +111,12 @@ impl<S: AsRef<str>> AttributeName<S> {
         Ok(Self(XmlStr::try_from(value)?))
     }
 
-    pub fn unchecked(_: S) -> Self {
-        todo!()
+    /// Creates an attribute name without validation.
+    ///
+    /// This is useful for fixed names known to be valid XML `Name`s. The caller
+    /// is responsible for the validity of `value`.
+    pub fn unchecked(value: S) -> Self {
+        Self(XmlStr::unchecked(value))
     }
 
     /// Returns the underlying value.
@@ -150,8 +177,12 @@ impl<S: AsRef<str>> AttributeValue<S> {
         Ok(Self(XmlStr::try_from(value)?))
     }
 
-    pub fn unchecked(_: S) -> Self {
-        todo!()
+    /// Creates an attribute value without validation.
+    ///
+    /// The caller is responsible for the validity of `value`; unlike
+    /// [`Self::try_from`], this does not reject XML-forbidden characters.
+    pub fn unchecked(value: S) -> Self {
+        Self(XmlStr::unchecked(value))
     }
 
     /// Returns the underlying value.
@@ -170,7 +201,7 @@ impl<S: AsRef<str>> Writable for AttributeValue<S> {
     ///
     /// # Errors
     ///
-    /// Returns an error if writing to `output` fails.
+    /// Returns an error if writing to `write` fails.
     fn write(&self, write: &mut impl Write) -> fmt::Result {
         write.write_str("\"")?;
 
@@ -181,11 +212,7 @@ impl<S: AsRef<str>> Writable for AttributeValue<S> {
                 '<' => write.write_str("&lt;")?,
                 '"' => write.write_str("&quot;")?,
                 '\'' => write.write_str("&apos;")?,
-                c => {
-                    let mut buf = [0_u8; 4];
-                    let encoded = c.encode_utf8(&mut buf);
-                    write.write_str(encoded)?;
-                }
+                c => write.write_char(c)?,
             }
         }
 
