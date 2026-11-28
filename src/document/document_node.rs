@@ -13,36 +13,39 @@ use crate::{AsyncWrite, Comment, ProcessingInstruction, Writable};
     reason = "the crate does not require Send futures; the caller chooses the executor"
 )]
 pub trait DocumentNode {
-    /// Writes the described nodes into `writer`.
+    /// Writes the described nodes into `write`.
     ///
     /// # Errors
     ///
     /// Returns an error if the underlying sink fails.
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteMisc<'_, W>) -> fmt::Result;
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result;
 }
 
 impl DocumentNode for () {
-    fn write<W: AsyncWrite>(&self, _: &mut WriteMisc<'_, W>) -> impl Future<Output = fmt::Result> {
+    fn write<W: AsyncWrite>(
+        &self,
+        _: &mut WriteDocumentNode<'_, W>,
+    ) -> impl Future<Output = fmt::Result> {
         core::future::ready(Ok(()))
     }
 }
 
 impl<S: AsRef<str>> DocumentNode for Comment<S> {
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteMisc<'_, W>) -> fmt::Result {
-        writer.comment(self).await
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
+        write.comment(self).await
     }
 }
 
 impl<Target: AsRef<str>, Data: AsRef<str>> DocumentNode for ProcessingInstruction<Target, Data> {
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteMisc<'_, W>) -> fmt::Result {
-        writer.processing_instruction(self).await
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
+        write.processing_instruction(self).await
     }
 }
 
 impl<T: DocumentNode> DocumentNode for &[T] {
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteMisc<'_, W>) -> fmt::Result {
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
         for node in *self {
-            node.write(writer).await?;
+            node.write(write).await?;
         }
 
         Ok(())
@@ -50,9 +53,9 @@ impl<T: DocumentNode> DocumentNode for &[T] {
 }
 
 impl<T: DocumentNode, const N: usize> DocumentNode for [T; N] {
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteMisc<'_, W>) -> fmt::Result {
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
         for node in self {
-            node.write(writer).await?;
+            node.write(write).await?;
         }
 
         Ok(())
@@ -61,12 +64,12 @@ impl<T: DocumentNode, const N: usize> DocumentNode for [T; N] {
 
 /// Writes document-level nodes into an underlying sink.
 #[derive(Debug, PartialEq, Eq)]
-pub struct WriteMisc<'w, W> {
+pub struct WriteDocumentNode<'w, W> {
     write: &'w mut W,
 }
 
-impl<'w, W: AsyncWrite> WriteMisc<'w, W> {
-    /// Creates a writer around `write`.
+impl<'w, W: AsyncWrite> WriteDocumentNode<'w, W> {
+    /// Creates a write around `write`.
     pub fn new(write: &'w mut W) -> Self {
         Self { write }
     }

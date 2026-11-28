@@ -10,20 +10,20 @@ use thiserror::Error;
 
 /// An XML element: a name, validated attributes and its content.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Element<Name, Attrs, Content> {
+pub struct Element<Name, Attrs, C> {
     /// Element name; must be a valid XML `Name`.
     pub name: ElementName<Name>,
     /// Attributes, written in order without duplicate validation.
     pub attributes: Attrs,
-    /// Content written according to the [`Content`] trait.
-    pub content: Content,
+    /// Content written according to the [`ElementContent`] trait.
+    pub content: C,
 }
 
-impl<Name, Attrs, Content> Writable for Element<Name, Attrs, Content>
+impl<Name, Attrs, C> Writable for Element<Name, Attrs, C>
 where
     Name: Writable,
     Attrs: Attributes,
-    Content: crate::Content,
+    C: crate::ElementContent,
 {
     async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
         write.write_str("<").await?;

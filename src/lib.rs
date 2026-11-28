@@ -49,21 +49,9 @@
 //! );
 //! ```
 //!
-//! [`DocumentDeclaration::default()`] produces the common XML 1.0 / UTF-8
-//! declaration without a `standalone` pseudo-attribute. [`XmlVersion`] and
-//! [`XmlEncoding`] validate the declaration pseudo-attributes at construction
-//! time.
-//! [`TextContent::Unescaped`] escapes `&`, `<` and `>` while writing, while
-//! [`TextContent::Escaped`] writes pre-escaped text verbatim.
-//! [`Comment`] and [`ProcessingInstruction`] write `<!--...-->` and
-//! `<?target data?>` markup; their constructors validate the content before it
-//! is streamed. XML allows them in a document prolog or epilog, expressed by
-//! [`DocumentNode`] and the [`Document::prolog`] / [`Document::epilog`] fields,
-//! and inside an element through the [`Content`] trait.
-//!
-//! [`Content`] implementations describe element content; `()` represents no
-//! content, while arrays and slices write their items in order. See the README
-//! for nested-element examples.
+//! [`DocumentDeclaration::default()`] covers the common XML 1.0 / UTF-8 case.
+//! [`Comment`] and [`ProcessingInstruction`] are valid in prologs, epilogs and
+//! element content; see the README for more examples.
 
 #![no_std]
 

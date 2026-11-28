@@ -34,19 +34,19 @@ gate are described in the [README](../README.md).
   with `--->`.
 - `ProcessingInstructionTarget::try_from` validates the full XML `Name` grammar
   and rejects `xml` in any ASCII case. `ProcessingInstructionData::try_from`
-  validates XML characters and rejects `?>`. `ProcessingInstruction::try_new`
+  validates XML characters and rejects `?>`. `ProcessingInstruction::try_from`
   validates both parts, and `write` inserts exactly one space before data when
   data is present.
 - At document level, `Document::prolog` and `Document::epilog` accept types
-  implementing `DocumentNode`. `WriteMisc` exposes only `comment` and
+  implementing `DocumentNode`. `WriteDocumentNode` exposes only `comment` and
   `processing_instruction`, and `Comment` and `ProcessingInstruction` implement
   `DocumentNode`. Character data and extra elements therefore cannot be written
   around the root element. An XML declaration, when present, is written before
   the prolog.
-- In element content, `Content` is implemented by `TextContent`, `Element`,
+- In element content, `ElementContent` is implemented by `TextContent`, `Element`,
   `Comment` and `ProcessingInstruction`. `WriteElementContent` exposes only
   `element`, `text`, `comment` and `processing_instruction`, so custom
-  implementations cannot write anything else. Arrays and slices of a `Content`
+  implementations cannot write anything else. Arrays and slices of an `ElementContent`
   type write their nodes in order, and a local enum can interleave different
   node kinds. `WriteAttributes` exposes only `attribute`, so comments and PIs
   cannot be written inside a start tag.

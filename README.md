@@ -98,14 +98,14 @@ case, use `DocumentDeclaration::default()` instead of constructing the
 declaration fields manually.
 
 `TextContent`, `Comment`, `ProcessingInstruction` and `Element` implement both
-`Writable` and `Content` (comments and PIs also implement `DocumentNode`). When
+`Writable` and `ElementContent` (comments and PIs also implement `DocumentNode`). When
 several of these traits are in scope, use `Writable::write(&value, &mut sink)` to
 write a single value directly to a sink without ambiguity.
 
 ### Elements and documents
 
 `Element` combines an `ElementName`, an attributes collection implementing
-`Attributes`, and content implementing `Content`. `Document` adds an optional
+`Attributes`, and content implementing `ElementContent`. `Document` adds an optional
 `DocumentDeclaration`, a `prolog` and an `epilog` around an `Element` root.
 `DocumentNode` implementations describe the comments and processing instructions
 allowed in the prolog and epilog. `()` means no nodes; arrays and slices of a
@@ -125,15 +125,12 @@ block_on(element.write(&mut output)).unwrap(); // `block_on` from the first exam
 assert_eq!(output, "<greeting>Hello</greeting>");
 ```
 
-`TextContent`, `Element`, `Comment` and `ProcessingInstruction` implement
-`Content`. `WriteElementContent` exposes `element`, `text`, `comment` and
-`processing_instruction`; `WriteMisc` exposes `comment` and
+`WriteElementContent` exposes `element`, `text`, `comment` and
+`processing_instruction`; `WriteDocumentNode` exposes `comment` and
 `processing_instruction`; `WriteAttributes` exposes only `attribute`. These are
-the building blocks for custom `Content`, `DocumentNode` and `Attributes`
-implementations. Attribute collections are written in order. Duplicate
-attribute names are not checked by the library: this is the responsibility of
-the user of the library, including when the built-in array and slice
-`Attributes` implementations are used.
+the building blocks for custom content, prolog/epilog and attribute collections.
+Duplicate attribute names are not checked; callers must ensure they are unique,
+including with the built-in array and slice `Attributes` implementations.
 
 ### Comments and processing instructions
 
@@ -146,7 +143,7 @@ use kus_xml::{Comment, ProcessingInstruction, Writable};
 
 let comment = Comment::try_from("a & b < c").unwrap();
 let instruction =
-    ProcessingInstruction::try_new("xml-stylesheet", Some("href=\"style.xsl\"")).unwrap();
+    ProcessingInstruction::try_from(("xml-stylesheet", Some("href=\"style.xsl\""))).unwrap();
 
 let mut output = String::new();
 block_on(comment.write(&mut output)).unwrap(); // `block_on` from the first example
@@ -161,9 +158,8 @@ assert_eq!(
 `Comment::try_from` rejects XML-forbidden characters, `--` and a trailing `-`.
 A PI target must satisfy the XML `Name` grammar and must not be `xml` in any
 ASCII case. PI data must contain XML characters and must not contain `?>`.
-`ProcessingInstruction::try_new` validates both parts together; the
-`ProcessingInstruction::try_from((target, data))` tuple form is equivalent and
-also accepts `Option<Data>` (for example, `None::<&str>`). A PI with no data
+`ProcessingInstruction::try_from((target, data))` validates both parts together;
+`data` is an `Option<Data>` (for example, `None::<&str>`). A PI with no data
 writes `<?target?>`.
 
 #### Placement rules
@@ -174,8 +170,8 @@ and never as document-level text or extra elements. `Comment` and
 `Document::prolog` or `Document::epilog`. If a declaration is present, it is
 written before the prolog. Inside an element, comments and PIs may be
 interleaved with character data and child elements because `TextContent`,
-`Element`, `Comment` and `ProcessingInstruction` implement `Content`. Use a
-local enum implementing `Content` or `DocumentNode` when different node kinds
+`Element`, `Comment` and `ProcessingInstruction` implement `ElementContent`. Use a
+local enum implementing `ElementContent` or `DocumentNode` when different node kinds
 must be mixed in one collection. `WriteAttributes` exposes no way to write
 either node inside a start tag.
 
@@ -183,7 +179,7 @@ either node inside a start tag.
 use std::fmt;
 
 use kus_xml::{
-    AsyncWrite, Comment, Content, Document, DocumentDeclaration, Element, ElementName,
+    AsyncWrite, Comment, Document, DocumentDeclaration, Element, ElementContent, ElementName,
     ProcessingInstruction, TextContent, Writable, WriteElementContent,
 };
 
@@ -193,16 +189,16 @@ enum Node {
     ProcessingInstruction(ProcessingInstruction<&'static str, &'static str>),
 }
 
-impl Content for Node {
+impl ElementContent for Node {
     async fn write<W: AsyncWrite>(
         &self,
-        writer: &mut WriteElementContent<'_, W>,
+        write: &mut WriteElementContent<'_, W>,
     ) -> fmt::Result {
         match self {
-            Self::Text(text) => writer.text(text).await,
-            Self::Comment(comment) => writer.comment(comment).await,
+            Self::Text(text) => write.text(text).await,
+            Self::Comment(comment) => write.comment(comment).await,
             Self::ProcessingInstruction(instruction) => {
-                writer.processing_instruction(instruction).await
+                write.processing_instruction(instruction).await
             }
         }
     }
@@ -212,7 +208,7 @@ let prolog = [Comment::try_from("before").unwrap()];
 let nodes = [
     Node::Text(TextContent::Unescaped("a & b")),
     Node::Comment(Comment::try_from("note").unwrap()),
-    Node::ProcessingInstruction(ProcessingInstruction::try_new("t", Some("d")).unwrap()),
+    Node::ProcessingInstruction(ProcessingInstruction::try_from(("t", Some("d"))).unwrap()),
 ];
 let document = Document {
     declaration: Some(DocumentDeclaration::default()),
@@ -237,35 +233,12 @@ assert_eq!(
 ### Validation and escaping
 
 `XmlStr`, `XmlName`, `XmlVersion`, `XmlEncoding`, `XmlComment`, `XmlPiTarget` and
-`XmlPiData` are aliases of the generic `Validated<S, R>` type. Each rule `R`
-implements `XmlRule` and lives in its own submodule of `str`. Custom rules can
-be used with `Validated` directly.
+`XmlPiData` are aliases of `Validated<S, R>`; rules live in the `str` module and
+custom rules can be used directly. Wrappers expose inherent `try_from` and
+`unchecked` constructors. `TextContent::Escaped` and raw `T` values are stored
+as-is, so callers remain responsible for their XML validity. See
+[Type safety](docs/type-safety.md) for the full guarantees and limitations.
 
-Validated wrappers are created with their inherent `try_from` methods:
-
-- `XmlStr::try_from` rejects XML-forbidden control characters and `U+FFFE` /
-  `U+FFFF`.
-- `XmlName::try_from` validates the full XML 1.0 `Name` grammar and XML
-  characters; `ElementName::try_from` and `AttributeName::try_from` wrap it.
-- `XmlVersion::try_from` validates `VersionNum` and `XmlEncoding::try_from`
-  validates `EncName`. These are the types of the `version` and `encoding`
-  fields of `DocumentDeclaration`.
-- `AttributeValue::try_from` wraps `XmlStr` and checks XML characters.
-- `Comment::try_from` wraps `XmlComment`, which checks XML characters, rejects
-  `--` and rejects a trailing `-`.
-- `ProcessingInstructionTarget::try_from` wraps `XmlPiTarget`, which checks the
-  `Name` grammar and rejects `xml` in any ASCII case.
-  `ProcessingInstructionData::try_from` wraps `XmlPiData`, which checks XML
-  characters and rejects `?>`.
-- The optional `standalone` field writes `yes` or `no`.
-- Every wrapper listed above has an `unchecked` constructor that skips
-  validation, as do `ProcessingInstruction` and `Comment`; the caller is then
-  responsible for supplying XML-valid input.
-
-`TextContent::Escaped`, unchecked names and all raw `T` values are stored as-is,
-so callers must supply XML 1.0 characters; element and attribute names must also
-follow the XML `Name` grammar. Comment and PI values are also written as-is, but
-their validated constructors enforce the additional restrictions above.
 Escaping rules:
 
 | Value | Behavior |

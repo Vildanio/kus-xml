@@ -13,12 +13,12 @@ use core::{fmt, future::Future};
     reason = "the crate does not require Send futures; the caller chooses the executor"
 )]
 pub trait Attributes {
-    /// Writes the attributes into `writer`.
+    /// Writes the attributes into `write`.
     ///
     /// # Errors
     ///
     /// Returns an error if the underlying sink fails.
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteAttributes<'_, W>) -> fmt::Result;
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteAttributes<'_, W>) -> fmt::Result;
 }
 
 impl Attributes for () {
@@ -35,9 +35,9 @@ where
     Name: Writable,
     Value: AsRef<str>,
 {
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteAttributes<'_, W>) -> fmt::Result {
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteAttributes<'_, W>) -> fmt::Result {
         for attribute in *self {
-            writer.attribute(attribute).await?;
+            write.attribute(attribute).await?;
         }
 
         Ok(())
@@ -49,9 +49,9 @@ where
     Name: Writable,
     Value: AsRef<str>,
 {
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteAttributes<'_, W>) -> fmt::Result {
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteAttributes<'_, W>) -> fmt::Result {
         for attribute in self {
-            writer.attribute(attribute).await?;
+            write.attribute(attribute).await?;
         }
 
         Ok(())
@@ -61,13 +61,13 @@ where
 /// Writes attributes into an underlying sink.
 #[derive(Debug, PartialEq, Eq)]
 pub struct WriteAttributes<'w, W> {
-    out: &'w mut W,
+    write: &'w mut W,
 }
 
 impl<'w, W: AsyncWrite> WriteAttributes<'w, W> {
-    /// Creates a writer around `out`.
-    pub fn new(out: &'w mut W) -> Self {
-        Self { out }
+    /// Creates a write around `write`.
+    pub fn new(write: &'w mut W) -> Self {
+        Self { write }
     }
 
     /// Writes one attribute preceded by a space.
@@ -83,6 +83,6 @@ impl<'w, W: AsyncWrite> WriteAttributes<'w, W> {
         Name: Writable,
         Value: AsRef<str>,
     {
-        attribute.write(&mut *self.out)
+        attribute.write(&mut *self.write)
     }
 }

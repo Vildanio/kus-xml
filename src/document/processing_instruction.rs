@@ -16,18 +16,18 @@ pub struct ProcessingInstruction<Target = &'static str, Data = &'static str> {
 }
 
 impl<Target: AsRef<str>, Data: AsRef<str>> ProcessingInstruction<Target, Data> {
-    /// Validates and creates a processing instruction.
+    /// Validates and creates a processing instruction from `(target, data)`.
     ///
-    /// Leading and trailing spaces in `data` are preserved; one space is
-    /// written between the target and the data when data is present.
+    /// `data` is an `Option<Data>`. Leading and trailing spaces in `data` are
+    /// preserved; one space is written between the target and the data when
+    /// data is present.
     ///
     /// # Errors
     ///
     /// Returns [`InvalidProcessingInstructionError`] if `target` or `data`
     /// cannot be used in a processing instruction.
-    pub fn try_new(
-        target: Target,
-        data: Option<Data>,
+    pub fn try_from(
+        (target, data): (Target, Option<Data>),
     ) -> Result<Self, InvalidProcessingInstructionError> {
         Ok(Self {
             target: ProcessingInstructionTarget::try_from(target)?,
@@ -35,27 +35,14 @@ impl<Target: AsRef<str>, Data: AsRef<str>> ProcessingInstruction<Target, Data> {
         })
     }
 
-    /// Creates a processing instruction without validation.
+    /// Creates a processing instruction without validation from `(target, data)`.
     ///
     /// The caller is responsible for the validity of `target` and `data`.
-    pub fn unchecked(target: Target, data: Option<Data>) -> Self {
+    pub fn unchecked((target, data): (Target, Option<Data>)) -> Self {
         Self {
             target: ProcessingInstructionTarget::unchecked(target),
             data: data.map(ProcessingInstructionData::unchecked),
         }
-    }
-}
-
-impl<Target, Data, D> TryFrom<(Target, D)> for ProcessingInstruction<Target, Data>
-where
-    Target: AsRef<str>,
-    Data: AsRef<str>,
-    D: Into<Option<Data>>,
-{
-    type Error = InvalidProcessingInstructionError;
-
-    fn try_from(value: (Target, D)) -> Result<Self, Self::Error> {
-        Self::try_new(value.0, value.1.into())
     }
 }
 

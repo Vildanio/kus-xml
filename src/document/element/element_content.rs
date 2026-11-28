@@ -5,7 +5,7 @@ use core::{fmt, future::Future};
 
 /// Content that can be written inside an [`Element`].
 ///
-/// `()` writes nothing; arrays and slices of any type implementing [`Content`]
+/// `()` writes nothing; arrays and slices of any type implementing [`ElementContent`]
 /// write every node in order. [`TextContent`], [`Element`], [`Comment`] and
 /// [`ProcessingInstruction`] implement this trait, so callers can also define
 /// their own enum to interleave different kinds of nodes.
@@ -13,16 +13,16 @@ use core::{fmt, future::Future};
     async_fn_in_trait,
     reason = "the crate does not require Send futures; the caller chooses the executor"
 )]
-pub trait Content {
-    /// Writes the described content into `writer`.
+pub trait ElementContent {
+    /// Writes the described content into `write`.
     ///
     /// # Errors
     ///
     /// Returns an error if the underlying sink fails.
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteElementContent<'_, W>) -> fmt::Result;
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result;
 }
 
-impl Content for () {
+impl ElementContent for () {
     fn write<W: AsyncWrite>(
         &self,
         _: &mut WriteElementContent<'_, W>,
@@ -31,49 +31,49 @@ impl Content for () {
     }
 }
 
-impl<Name, Attrs, C> Content for Element<Name, Attrs, C>
+impl<Name, Attrs, C> ElementContent for Element<Name, Attrs, C>
 where
     Name: Writable,
     Attrs: Attributes,
-    C: crate::Content,
+    C: crate::ElementContent,
 {
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteElementContent<'_, W>) -> fmt::Result {
-        writer.element(self).await
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        write.element(self).await
     }
 }
 
-impl<T: AsRef<str>> Content for TextContent<T> {
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteElementContent<'_, W>) -> fmt::Result {
-        writer.text(self).await
+impl<T: AsRef<str>> ElementContent for TextContent<T> {
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        write.text(self).await
     }
 }
 
-impl<S: AsRef<str>> Content for Comment<S> {
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteElementContent<'_, W>) -> fmt::Result {
-        writer.comment(self).await
+impl<S: AsRef<str>> ElementContent for Comment<S> {
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        write.comment(self).await
     }
 }
 
-impl<Target: AsRef<str>, Data: AsRef<str>> Content for ProcessingInstruction<Target, Data> {
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteElementContent<'_, W>) -> fmt::Result {
-        writer.processing_instruction(self).await
+impl<Target: AsRef<str>, Data: AsRef<str>> ElementContent for ProcessingInstruction<Target, Data> {
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        write.processing_instruction(self).await
     }
 }
 
-impl<T: Content> Content for &[T] {
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteElementContent<'_, W>) -> fmt::Result {
+impl<T: ElementContent> ElementContent for &[T] {
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
         for node in *self {
-            node.write(writer).await?;
+            node.write(write).await?;
         }
 
         Ok(())
     }
 }
 
-impl<T: Content, const N: usize> Content for [T; N] {
-    async fn write<W: AsyncWrite>(&self, writer: &mut WriteElementContent<'_, W>) -> fmt::Result {
+impl<T: ElementContent, const N: usize> ElementContent for [T; N] {
+    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
         for node in self {
-            node.write(writer).await?;
+            node.write(write).await?;
         }
 
         Ok(())
@@ -87,7 +87,7 @@ pub struct WriteElementContent<'w, W> {
 }
 
 impl<'w, W: AsyncWrite> WriteElementContent<'w, W> {
-    /// Creates a writer around `write`.
+    /// Creates a write around `write`.
     pub fn new(write: &'w mut W) -> Self {
         Self { write }
     }
@@ -97,14 +97,14 @@ impl<'w, W: AsyncWrite> WriteElementContent<'w, W> {
     /// # Errors
     ///
     /// Returns an error if `write` fails.
-    pub fn element<'a, Name, Attrs, Content>(
+    pub fn element<'a, Name, Attrs, C>(
         &'a mut self,
-        element: &'a Element<Name, Attrs, Content>,
+        element: &'a Element<Name, Attrs, C>,
     ) -> impl Future<Output = fmt::Result> + 'a
     where
         Name: Writable,
         Attrs: Attributes,
-        Content: crate::Content,
+        C: crate::ElementContent,
     {
         Writable::write(element, &mut *self.write)
     }
