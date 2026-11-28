@@ -8,7 +8,7 @@ pub use attributes::*;
 pub use content::*;
 use thiserror::Error;
 
-use crate::{Elements, InvalidXmlStrError, Writable, XmlStr};
+use crate::{Elements, InvalidXmlNameError, Writable, XmlName};
 
 /// An XML element: a name, validated attributes and its content.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,9 +47,10 @@ where
 
 /// Name of an element.
 ///
-/// Validation checks XML characters; the full XML `Name` grammar is not enforced.
+/// Validation checks the full XML 1.0 `Name` grammar, including the
+/// `NameStartChar` and `NameChar` character ranges.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ElementName<S = &'static str>(XmlStr<S>);
+pub struct ElementName<S = &'static str>(XmlName<S>);
 
 impl<S> Deref for ElementName<S> {
     type Target = S;
@@ -64,10 +65,10 @@ impl<S: AsRef<str>> ElementName<S> {
     ///
     /// # Errors
     ///
-    /// Returns [`InvalidElementNameError`] if the string contains characters
-    /// forbidden by XML.
+    /// Returns [`InvalidElementNameError`] if the string is not a valid XML
+    /// `Name` or contains characters forbidden by XML 1.0.
     pub fn try_from(value: S) -> Result<Self, InvalidElementNameError> {
-        Ok(Self(XmlStr::try_from(value)?))
+        Ok(Self(XmlName::try_from(value)?))
     }
 
     /// Creates an element name without validation.
@@ -75,7 +76,7 @@ impl<S: AsRef<str>> ElementName<S> {
     /// This is useful for fixed names known to be valid XML `Name`s. The caller
     /// is responsible for the validity of `value`.
     pub fn unchecked(value: S) -> Self {
-        Self(XmlStr::unchecked(value))
+        Self(XmlName::unchecked(value))
     }
 
     /// Returns the underlying value.
@@ -100,8 +101,8 @@ impl<S: Writable> Writable for ElementName<S> {
 #[error("the string cannot be used as an XML element name")]
 pub struct InvalidElementNameError;
 
-impl From<InvalidXmlStrError> for InvalidElementNameError {
-    fn from(_: InvalidXmlStrError) -> Self {
+impl From<InvalidXmlNameError> for InvalidElementNameError {
+    fn from(_: InvalidXmlNameError) -> Self {
         Self
     }
 }

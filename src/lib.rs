@@ -6,13 +6,14 @@
 //! ```
 //! use kus_xml::{
 //!     Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element,
-//!     ElementContent, ElementName, TextContent, Writable,
+//!     ElementContent, ElementName, TextContent, Writable, XmlEncoding, XmlVersion,
 //! };
 //!
 //! let document = Document {
 //!     declaration: Some(DocumentDeclaration {
-//!         version: AttributeValue::try_from("1.0").unwrap(),
-//!         encoding: AttributeValue::try_from("UTF-8").unwrap(),
+//!         version: XmlVersion::try_from("1.0").unwrap(),
+//!         encoding: XmlEncoding::try_from("UTF-8").unwrap(),
+//!         standalone: None,
 //!     }),
 //!     root: Element {
 //!         name: ElementName::try_from("greeting").unwrap(),
@@ -34,21 +35,26 @@
 //! ```
 //!
 //! [`DocumentDeclaration::default()`] produces the common XML 1.0 / UTF-8
-//! declaration. [`TextContent::Unescaped`] escapes `&`, `<` and `>` while
-//! writing, while [`TextContent::Escaped`] writes pre-escaped text verbatim.
+//! declaration without a `standalone` pseudo-attribute. [`XmlVersion`] and
+//! [`XmlEncoding`] validate the declaration pseudo-attributes at construction
+//! time.
+//! [`TextContent::Unescaped`] escapes `&`, `<` and `>` while writing, while
+//! [`TextContent::Escaped`] writes pre-escaped text verbatim.
 //!
 //! [`Elements`] implementations describe child collections used by
 //! [`ElementContent::Elements`]; `()` represents no children. See the README
 //! for nested-element examples.
 
 mod document;
+mod xml_name;
 mod xml_str;
+
+pub use document::*;
+pub use xml_name::*;
+pub use xml_str::*;
 
 use core::fmt;
 use std::fmt::Write;
-
-pub use document::*;
-pub use xml_str::*;
 
 /// Something that can write itself into a [`fmt::Write`].
 pub trait Writable {

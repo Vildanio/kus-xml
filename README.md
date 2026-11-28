@@ -11,13 +11,14 @@ choosing, and streamed straight into any `std::fmt::Write` (for example,
 ```rust
 use kus_xml::{
     Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element,
-    ElementContent, ElementName, TextContent, Writable,
+    ElementContent, ElementName, TextContent, Writable, XmlEncoding, XmlVersion,
 };
 
 let document = Document {
     declaration: Some(DocumentDeclaration {
-        version: AttributeValue::try_from("1.0").unwrap(),
-        encoding: AttributeValue::try_from("UTF-8").unwrap(),
+        version: XmlVersion::try_from("1.0").unwrap(),
+        encoding: XmlEncoding::try_from("UTF-8").unwrap(),
+        standalone: None,
     }),
     root: Element {
         name: ElementName::try_from("greeting").unwrap(),
@@ -85,9 +86,10 @@ assert_eq!(output, "<greeting>Hello</greeting>");
 wildcard arm. `WriteElements::element` takes a borrowed `Element` and
 `WriteAttributes::attribute` takes a borrowed `Attribute`; both are the
 building blocks for custom `Elements` and `Attributes` implementations.
-Attribute collections are written in order. An `Attributes` implementation is
-expected to conform to the XML specification and to handle duplicate-name
-collisions itself.
+Attribute collections are written in order. Duplicate attribute names are not
+checked by the library: this is the responsibility of the user of the library,
+including when the built-in array and slice `Attributes` implementations are
+used.
 
 ### Validation and escaping
 
@@ -95,12 +97,15 @@ Validated wrappers are created with their inherent `try_from` methods:
 
 - `XmlStr::try_from` rejects XML-forbidden control characters and `U+FFFE` /
   `U+FFFF`.
-- `ElementName::try_from`, `AttributeName::try_from` and
-  `AttributeValue::try_from` wrap `XmlStr` and return a specific error type.
-  The name types check XML characters, not the full XML `Name` grammar.
-- `XmlStr`, `ElementName`, `AttributeName` and `AttributeValue` each have an
-  `unchecked` constructor that skips validation; the caller is then responsible
-  for supplying XML-valid input.
+- `XmlName::try_from` validates the full XML 1.0 `Name` grammar and XML
+  characters; `ElementName::try_from` and `AttributeName::try_from` wrap it.
+- `XmlVersion::try_from` validates `VersionNum` and `XmlEncoding::try_from`
+  validates `EncName`. These are the types of the `version` and `encoding`
+  fields of `DocumentDeclaration`.
+- `AttributeValue::try_from` wraps `XmlStr` and checks XML characters.
+- The optional `standalone` field writes `yes` or `no`.
+- Every wrapper listed above has an `unchecked` constructor that skips
+  validation; the caller is then responsible for supplying XML-valid input.
 
 `TextContent::Escaped`, unchecked names and all raw `T` values are stored as-is,
 so callers must supply XML 1.0 characters; element and attribute names must also
@@ -117,8 +122,10 @@ sequence in character data. Empty elements are written as `<name></name>`.
 
 ### Spec compliance tests
 
-`tests/xml_spec.rs` covers the XML 1.0 `Char` production, declaration syntax,
-attribute-value normalization, and character-data escaping. Run everything with:
+`tests/xml_spec.rs` covers the XML 1.0 `Char` and `Name` productions, declaration
+syntax (including `standalone`), attribute-value normalization, and
+character-data escaping. See [docs/xml-compliance.md](docs/xml-compliance.md)
+for the exact guarantees and limitations. Run everything with:
 
 ```sh
 just check

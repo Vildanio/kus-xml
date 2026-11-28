@@ -5,7 +5,7 @@ use std::{
 
 use thiserror::Error;
 
-use crate::{InvalidXmlStrError, Writable, XmlStr};
+use crate::{InvalidXmlNameError, InvalidXmlStrError, Writable, XmlName, XmlStr};
 
 /// A single XML attribute.
 ///
@@ -34,9 +34,10 @@ where
 
 /// Name of an attribute.
 ///
-/// Validation checks XML characters; the full XML `Name` grammar is not enforced.
+/// Validation checks the full XML 1.0 `Name` grammar, including the
+/// `NameStartChar` and `NameChar` character ranges.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AttributeName<S = &'static str>(XmlStr<S>);
+pub struct AttributeName<S = &'static str>(XmlName<S>);
 
 impl<S> Deref for AttributeName<S> {
     type Target = S;
@@ -51,10 +52,10 @@ impl<S: AsRef<str>> AttributeName<S> {
     ///
     /// # Errors
     ///
-    /// Returns [`InvalidAttributeNameError`] if the string contains characters
-    /// forbidden by XML.
+    /// Returns [`InvalidAttributeNameError`] if the string is not a valid XML
+    /// `Name` or contains characters forbidden by XML 1.0.
     pub fn try_from(value: S) -> Result<Self, InvalidAttributeNameError> {
-        Ok(Self(XmlStr::try_from(value)?))
+        Ok(Self(XmlName::try_from(value)?))
     }
 
     /// Creates an attribute name without validation.
@@ -62,7 +63,7 @@ impl<S: AsRef<str>> AttributeName<S> {
     /// This is useful for fixed names known to be valid XML `Name`s. The caller
     /// is responsible for the validity of `value`.
     pub fn unchecked(value: S) -> Self {
-        Self(XmlStr::unchecked(value))
+        Self(XmlName::unchecked(value))
     }
 
     /// Returns the underlying value.
@@ -87,8 +88,8 @@ impl<S: Writable> Writable for AttributeName<S> {
 #[error("the string cannot be used as an XML attribute name")]
 pub struct InvalidAttributeNameError;
 
-impl From<InvalidXmlStrError> for InvalidAttributeNameError {
-    fn from(_: InvalidXmlStrError) -> Self {
+impl From<InvalidXmlNameError> for InvalidAttributeNameError {
+    fn from(_: InvalidXmlNameError) -> Self {
         Self
     }
 }

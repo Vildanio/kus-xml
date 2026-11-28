@@ -5,7 +5,8 @@ use std::fmt;
 use kus_xml::{
     Attribute, AttributeName, AttributeValue, Attributes, Document, DocumentDeclaration, Element,
     ElementContent, ElementName, Elements, InvalidAttributeNameError, InvalidAttributeValueError,
-    InvalidElementNameError, TextContent, Writable, WriteAttributes, WriteElements, XmlStr,
+    InvalidElementNameError, Standalone, TextContent, Writable, WriteAttributes, WriteElements,
+    XmlEncoding, XmlStr, XmlVersion,
 };
 
 struct NoChildren;
@@ -42,14 +43,51 @@ impl fmt::Write for FailingWriter {
 #[test]
 fn declaration_uses_the_xml_declaration_production() {
     let declaration = DocumentDeclaration {
-        version: AttributeValue::try_from("1.0").unwrap(),
-        encoding: AttributeValue::try_from("UTF-8").unwrap(),
+        version: XmlVersion::try_from("1.0").unwrap(),
+        encoding: XmlEncoding::try_from("UTF-8").unwrap(),
+        standalone: None,
     };
 
     let mut output = String::new();
     declaration.write(&mut output).unwrap();
 
     assert_eq!(output, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+}
+
+#[test]
+fn declaration_writes_standalone() {
+    for (standalone, expected) in [(Some(Standalone::Yes), "yes"), (Some(Standalone::No), "no")] {
+        let declaration = DocumentDeclaration {
+            version: XmlVersion::try_from("1.0").unwrap(),
+            encoding: XmlEncoding::try_from("UTF-8").unwrap(),
+            standalone,
+        };
+
+        let mut output = String::new();
+        declaration.write(&mut output).unwrap();
+
+        assert_eq!(
+            output,
+            format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"{expected}\"?>")
+        );
+    }
+}
+
+#[test]
+fn declaration_rejects_invalid_pseudo_attribute_values() {
+    for version in ["1", "1.", "1.0x", "2.0"] {
+        assert!(
+            XmlVersion::try_from(version).is_err(),
+            "version {version:?} must be rejected"
+        );
+    }
+
+    for encoding in ["8UTF", "UTF 8", ""] {
+        assert!(
+            XmlEncoding::try_from(encoding).is_err(),
+            "encoding {encoding:?} must be rejected"
+        );
+    }
 }
 
 #[test]
@@ -146,6 +184,41 @@ fn element_name_validation_and_unchecked() {
     assert_eq!(name.as_str(), "raw");
     let name: &str = name.into();
     assert_eq!(name, "raw");
+}
+
+#[test]
+fn names_follow_the_xml_name_grammar() {
+    for valid in ["a", "a-b.1", "_x", ":x", "\u{E9}", "\u{10000}"] {
+        assert!(
+            ElementName::try_from(valid).is_ok(),
+            "element name {valid:?} must be accepted"
+        );
+        assert!(
+            AttributeName::try_from(valid).is_ok(),
+            "attribute name {valid:?} must be accepted"
+        );
+    }
+
+    for invalid in [
+        "",
+        "1a",
+        "-a",
+        ".a",
+        "a b",
+        "a@b",
+        "a\u{0000}",
+        "\u{B7}",
+        "\u{F0000}",
+    ] {
+        assert!(
+            ElementName::try_from(invalid).is_err(),
+            "element name {invalid:?} must be rejected"
+        );
+        assert!(
+            AttributeName::try_from(invalid).is_err(),
+            "attribute name {invalid:?} must be rejected"
+        );
+    }
 }
 
 #[test]
@@ -339,6 +412,11 @@ fn writer_errors_are_propagated() {
     assert!(
         AttributeValue::try_from("value")
             .unwrap()
+            .write(&mut FailingWriter)
+            .is_err()
+    );
+    assert!(
+        DocumentDeclaration::default()
             .write(&mut FailingWriter)
             .is_err()
     );
