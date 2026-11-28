@@ -144,3 +144,78 @@ crate-level doctest), and rustdoc. Use `cargo test` for tests only and
 The generic parameters of `Document`, `Element`, and the validated wrappers let
 you choose borrowed or owned storage without forcing allocation. The library
 only writes to the formatter you provide and never builds an intermediate tree.
+
+### Benchmarking
+
+Benchmarks use [Criterion](https://crates.io/crates/criterion) and live in
+`benches/`:
+
+- `benches/serialization.rs` measures end-to-end document/element writing,
+  scaling by attributes and child elements, and compares the same output with
+  manual `write!` calls, `quick-xml` and `xml` (the crate formerly named
+  `xml-rs`);
+- `benches/primitives.rs` measures validation (`XmlStr`, `ElementName`,
+  `AttributeName`, `AttributeValue`) and escaping into `String` and into a
+  non-allocating `fmt::Write` sink.
+
+```sh
+just bench          # full run, writes reports to target/criterion
+just bench-quick    # one iteration per benchmark, smoke check
+just bench-save     # save the current run as baseline "before"
+just bench-compare  # compare the current run with that baseline
+```
+
+`just check` also compiles the benches with `cargo bench --no-run`.
+
+All measurements use stable Rust 1.100.0, release profile, Intel Core i3-8100
+@ 3.60 GHz, Windows 10.0.19045, 60 samples, 500 ms warm-up and 3 s measurement
+per benchmark (2026-11-27). Numbers below are median estimates from one run;
+repeat on the target machine before making decisions. The full report with
+confidence intervals is generated under `target/criterion/`.
+
+**End-to-end comparison** — identical document,
+`<root lang="en"><child>Hello world</child></root>`, written into a pre-sized
+buffer:
+
+| Implementation | Time | Throughput |
+| --- | --- | --- |
+| manual `write!` | 68.3 ns | 684 MiB/s |
+| `kus_xml::Element::write` | 142.7 ns | 327 MiB/s |
+| `quick_xml::writer::Writer` (events) | 406.8 ns | 115 MiB/s |
+| `xml::EventWriter` | 811.4 ns | 57.6 MiB/s |
+
+**Scaling within `kus-xml`** (fresh `String` unless noted):
+
+| Scenario | Time | Throughput |
+| --- | --- | --- |
+| 32 B text, fresh buffer | 974.2 ns | 45.0 MiB/s |
+| 32 B text, preallocated buffer | 60.5 ns | 726 MiB/s |
+| 1 KiB text, fresh buffer | 626.5 ns | 166 MiB/s |
+| 1 KiB text, preallocated buffer | 195.7 ns | 531 MiB/s |
+| 32 KiB text, fresh buffer | 45.8 µs | 561 MiB/s |
+| declaration off / on | 276.4 ns / 390.4 ns | 82.8 / 151 MiB/s |
+| 1 / 4 / 16 attributes | 292.2 ns / 484.9 ns / 1.32 µs | 94.7 / 122 / 144 MiB/s |
+| 1 / 10 / 100 / 1000 children | 948 ns / 936 ns / 3.75 µs / 31.0 µs | 1.06 / 10.7 / 26.6 / 32.2 Melem/s |
+
+**Validation and escaping** (selected medians):
+
+| Operation | Input | Time |
+| --- | --- | --- |
+| `XmlStr::try_from` | 8 B ASCII | 15.7 ns |
+| `XmlStr::try_from` | 1.28 KiB ASCII | 2.12 µs |
+| `ElementName::try_from` | 1.28 KiB ASCII | 4.53 µs |
+| `AttributeValue::try_from` | 1.28 KiB ASCII | 2.07 µs |
+| `XmlStr::unchecked` | 8 B ASCII | 6.62 ns |
+| `TextContent::Unescaped` → `String` | 96 B, escape-dense | 456 ns |
+| `TextContent::Unescaped` → sink | 96 B, escape-dense | 267 ns |
+| `AttributeValue::write` → `String` | 96 B, escape-dense | 564 ns |
+| `TextContent::Escaped` → `String` | 96 B, escape-dense | 73.5 ns |
+
+The comparison is intentionally limited: `kus-xml` writes into `fmt::Write`
+while `quick-xml` and `xml` write bytes into `io::Write`; construction and
+validation happen outside the measured section, and empty-element syntax,
+declaration casing and escaping rules differ between crates. The scenario
+above uses non-empty content and identical bytes for every implementation, so
+it measures serialization overhead rather than full feature parity. The
+`manual_write` row is a lower bound, not a valid XML builder.
+
