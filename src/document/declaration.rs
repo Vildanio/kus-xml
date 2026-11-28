@@ -3,6 +3,8 @@ use std::fmt::{self, Write};
 use crate::{AttributeValue, Writable};
 
 /// The `<?xml ... ?>` declaration at the start of a document.
+///
+/// [`DocumentDeclaration::default()`] uses version `1.0` and encoding `UTF-8`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DocumentDeclaration<Version, Encoding> {
     /// Value of the `version` pseudo-attribute.

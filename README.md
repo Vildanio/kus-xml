@@ -28,7 +28,9 @@ let attribute = Attribute {
 output.push_str("<greeting");
 attribute.write(&mut output).unwrap();
 output.push('>');
-TextContent("Hello & goodbye").write(&mut output).unwrap();
+TextContent::Unescaped("Hello & goodbye")
+    .write(&mut output)
+    .unwrap();
 output.push_str("</greeting>");
 
 assert_eq!(
@@ -40,7 +42,9 @@ assert_eq!(
 
 All serializable items implement the `Writable` trait, whose `write` method
 returns `fmt::Result`. The crate writes into `std::fmt::Write`, not
-`std::io::Write`.
+`std::io::Write`. For the common XML 1.0 / UTF-8 case, use
+`DocumentDeclaration::default()` instead of constructing the declaration fields
+manually.
 
 ### Elements and documents
 
@@ -62,7 +66,8 @@ impl Elements for NoChildren {
     }
 }
 
-let content: ElementContent<_, NoChildren> = ElementContent::Text(TextContent("Hello"));
+let content: ElementContent<_, NoChildren> =
+    ElementContent::Text(TextContent::Unescaped("Hello"));
 let element = Element {
     name: "greeting",
     attributes: (),
@@ -74,9 +79,13 @@ element.write(&mut output).unwrap();
 assert_eq!(output, "<greeting>Hello</greeting>");
 ```
 
-`WriteElements::element` and `WriteAttributes::attribute` are the building
-blocks for custom `Elements` and `Attributes` implementations. Attribute
-collections are written in order; duplicate names are not rejected.
+`ElementContent` is `#[non_exhaustive]`, so matches outside the crate need a
+wildcard arm. `WriteElements::element` takes a borrowed `Element` and
+`WriteAttributes::attribute` takes an `Attribute` by value; both are the
+building blocks for custom `Elements` and `Attributes` implementations.
+Attribute collections are written in order. An `Attributes` implementation is
+expected to conform to the XML specification and to handle duplicate-name
+collisions itself.
 
 ### Validation and escaping
 
@@ -87,20 +96,22 @@ Validated wrappers are created with their inherent `try_from` methods:
 - `AttributeName::try_from` and `AttributeValue::try_from` wrap `XmlStr` and
   return a specific error type. They check XML characters, not the full XML
   `Name` grammar.
-- Each type also has an `unchecked` constructor that skips validation; the
-  caller is then responsible for supplying XML-valid input.
+- `XmlStr`, `AttributeName` and `AttributeValue` each have an `unchecked`
+  constructor that skips validation; the caller is then responsible for
+  supplying XML-valid input.
 
-`TextContent`, element names and unchecked attribute names are stored raw, so
-callers must supply valid XML `Name`s and XML 1.0 characters for them. Escaping
-happens while writing:
+Element names, unchecked attribute names, and `TextContent::Escaped` are stored
+raw, so callers must supply valid XML `Name`s and XML 1.0 characters for them.
+Escaping rules:
 
 | Value | Behavior |
 | --- | --- |
 | Attribute value | `&` → `&amp;`, `<` → `&lt;`, `"` → `&quot;`, `'` → `&apos;`; tab, LF and CR each become one space; `>` is left as-is |
-| Text content | `&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`; quotes are left as-is |
+| `TextContent::Unescaped` | `&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`; quotes are left as-is |
+| `TextContent::Escaped` | Written verbatim; must already be valid XML character data |
 
-Escaping `>` in text also prevents the forbidden `]]>` sequence in character
-data. Empty elements are written as `<name></name>`.
+Escaping `>` in `TextContent::Unescaped` also prevents the forbidden `]]>`
+sequence in character data. Empty elements are written as `<name></name>`.
 
 ### Spec compliance tests
 
@@ -108,9 +119,12 @@ data. Empty elements are written as `<name></name>`.
 attribute-value normalization, and character-data escaping. Run everything with:
 
 ```sh
-cargo test
-cargo clippy --all-targets
+just check
 ```
+
+`just check` runs Clippy with warnings denied, the test suite (including the
+crate-level doctest), and rustdoc. Use `cargo test` for tests only and
+`cargo fmt` to format the code.
 
 ### Memory model
 

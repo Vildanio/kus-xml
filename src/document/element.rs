@@ -55,14 +55,14 @@ impl<W: Write> WriteElements<W> {
         Self { write }
     }
 
-    /// Writes one element.
+    /// Writes the borrowed `element`.
     ///
     /// # Errors
     ///
     /// Returns an error if `write` fails.
     pub fn element<Name, Text, Attrs, Elem>(
         &mut self,
-        element: Element<Name, Attrs, Text, Elem>,
+        element: &Element<Name, Attrs, Text, Elem>,
     ) -> fmt::Result
     where
         Name: Writable,

@@ -31,6 +31,10 @@
 //! );
 //! ```
 //!
+//! [`DocumentDeclaration::default()`] produces the common XML 1.0 / UTF-8
+//! declaration. [`TextContent::Unescaped`] escapes `&`, `<` and `>` while
+//! writing, while [`TextContent::Escaped`] writes pre-escaped text verbatim.
+//!
 //! To write a whole [`Document`], implement [`Elements`] for a type describing
 //! its root content and use that type as [`Document::root`]. See the README for
 //! a complete example.

@@ -8,7 +8,7 @@ use crate::{Elements, Writable, WriteElements};
 pub enum ElementContent<Text, Elem> {
     /// No content: the element is written as an empty start/end tag pair.
     None,
-    /// Character data, escaped while writing.
+    /// Character data; see [`TextContent`] for its escaping modes.
     Text(TextContent<Text>),
     /// Child elements described by an [`Elements`] implementation.
     Elements(Elem),
@@ -28,15 +28,15 @@ where
     }
 }
 
-/// Raw character data, escaped while writing.
+/// Character data, either already escaped or escaped while writing.
 ///
-/// `T` is stored as-is; the caller must ensure it contains only characters
-/// allowed by XML 1.0.
+/// Both variants store `T` as-is; the caller must ensure it contains only
+/// characters allowed by XML 1.0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextContent<T> {
-    /// Escaped string.
+    /// Pre-escaped text, written verbatim.
     Escaped(T),
-    /// Unescaped string, which will be escaped during writing.
+    /// Raw text; `&`, `<` and `>` are escaped during writing.
     Unescaped(T),
 }
 
