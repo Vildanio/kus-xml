@@ -4,9 +4,10 @@ use crate::{Elements, Writable, WriteElements};
 
 /// Content of an element: either escaped text or borrowed child elements.
 #[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ElementContent<Text, Elem> {
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub enum ElementContent<Text = &'static str, Elem = ()> {
     /// No content: the element is written as an empty start/end tag pair.
+    #[default]
     None,
     /// Character data; see [`TextContent`] for its escaping modes.
     Text(TextContent<Text>),
@@ -33,7 +34,7 @@ where
 /// Both variants store `T` as-is; the caller must ensure it contains only
 /// characters allowed by XML 1.0.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TextContent<T> {
+pub enum TextContent<T = &'static str> {
     /// Pre-escaped text, written verbatim.
     Escaped(T),
     /// Raw text; `&`, `<` and `>` are escaped during writing.

@@ -6,7 +6,7 @@ use crate::{AttributeValue, Writable};
 ///
 /// [`DocumentDeclaration::default()`] uses version `1.0` and encoding `UTF-8`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DocumentDeclaration<Version, Encoding> {
+pub struct DocumentDeclaration<Version = &'static str, Encoding = &'static str> {
     /// Value of the `version` pseudo-attribute.
     pub version: AttributeValue<Version>,
     /// Value of the `encoding` pseudo-attribute.

@@ -10,33 +10,32 @@ choosing, and streamed straight into any `std::fmt::Write` (for example,
 
 ```rust
 use kus_xml::{
-    Attribute, AttributeName, AttributeValue, DocumentDeclaration, TextContent, Writable,
+    Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element,
+    ElementContent, ElementName, TextContent, Writable,
 };
 
-let declaration = DocumentDeclaration {
-    version: AttributeValue::try_from("1.0").unwrap(),
-    encoding: AttributeValue::try_from("UTF-8").unwrap(),
+let document = Document {
+    declaration: Some(DocumentDeclaration {
+        version: AttributeValue::try_from("1.0").unwrap(),
+        encoding: AttributeValue::try_from("UTF-8").unwrap(),
+    }),
+    root: Element {
+        name: ElementName::try_from("greeting").unwrap(),
+        attributes: [Attribute {
+            name: AttributeName::try_from("lang").unwrap(),
+            value: AttributeValue::try_from("en & \"US\"").unwrap(),
+        }],
+        content: ElementContent::<&str, ()>::Text(TextContent::Unescaped("Hello & goodbye")),
+    },
 };
 
 let mut output = String::new();
-declaration.write(&mut output).unwrap();
-
-let attribute = Attribute {
-    name: AttributeName::try_from("lang").unwrap(),
-    value: AttributeValue::try_from("en & \"US\"").unwrap(),
-};
-output.push_str("<greeting");
-attribute.write(&mut output).unwrap();
-output.push('>');
-TextContent::Unescaped("Hello & goodbye")
-    .write(&mut output)
-    .unwrap();
-output.push_str("</greeting>");
+document.write(&mut output).unwrap();
 
 assert_eq!(
     output,
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
-     <greeting lang=\"en &amp; &quot;US&quot;\">Hello &amp; goodbye</greeting>"
+         <greeting lang=\"en &amp; &quot;US&quot;\">Hello &amp; goodbye</greeting>"
 );
 ```
 
@@ -48,16 +47,19 @@ manually.
 
 ### Elements and documents
 
-`Element` combines a name, an attributes collection implementing `Attributes`,
-and an `ElementContent` value. `Document` adds an optional `DocumentDeclaration`
-and a root type implementing `Elements`.
+`Element` combines an `ElementName`, an attributes collection implementing
+`Attributes`, and an `ElementContent` value. `Document` adds an optional
+`DocumentDeclaration` and an `Element` root. `Elements` implementations describe
+child collections used by `ElementContent::Elements`; `()` means no children.
 
 ```rust
 use std::fmt;
 
-use kus_xml::{Element, ElementContent, Elements, TextContent, Writable, WriteElements};
+use kus_xml::{
+    Element, ElementContent, ElementName, Elements, TextContent, Writable, WriteElements,
+};
 
-// A root (or childless element) can describe an empty element list.
+// A marker type for elements that have no children.
 struct NoChildren;
 
 impl Elements for NoChildren {
@@ -69,7 +71,7 @@ impl Elements for NoChildren {
 let content: ElementContent<_, NoChildren> =
     ElementContent::Text(TextContent::Unescaped("Hello"));
 let element = Element {
-    name: "greeting",
+    name: ElementName::unchecked("greeting"),
     attributes: (),
     content,
 };
@@ -81,7 +83,7 @@ assert_eq!(output, "<greeting>Hello</greeting>");
 
 `ElementContent` is `#[non_exhaustive]`, so matches outside the crate need a
 wildcard arm. `WriteElements::element` takes a borrowed `Element` and
-`WriteAttributes::attribute` takes an `Attribute` by value; both are the
+`WriteAttributes::attribute` takes a borrowed `Attribute`; both are the
 building blocks for custom `Elements` and `Attributes` implementations.
 Attribute collections are written in order. An `Attributes` implementation is
 expected to conform to the XML specification and to handle duplicate-name
@@ -93,16 +95,16 @@ Validated wrappers are created with their inherent `try_from` methods:
 
 - `XmlStr::try_from` rejects XML-forbidden control characters and `U+FFFE` /
   `U+FFFF`.
-- `AttributeName::try_from` and `AttributeValue::try_from` wrap `XmlStr` and
-  return a specific error type. They check XML characters, not the full XML
-  `Name` grammar.
-- `XmlStr`, `AttributeName` and `AttributeValue` each have an `unchecked`
-  constructor that skips validation; the caller is then responsible for
-  supplying XML-valid input.
+- `ElementName::try_from`, `AttributeName::try_from` and
+  `AttributeValue::try_from` wrap `XmlStr` and return a specific error type.
+  The name types check XML characters, not the full XML `Name` grammar.
+- `XmlStr`, `ElementName`, `AttributeName` and `AttributeValue` each have an
+  `unchecked` constructor that skips validation; the caller is then responsible
+  for supplying XML-valid input.
 
-Element names, unchecked attribute names, and `TextContent::Escaped` are stored
-raw, so callers must supply valid XML `Name`s and XML 1.0 characters for them.
-Escaping rules:
+`TextContent::Escaped`, unchecked names and all raw `T` values are stored as-is,
+so callers must supply XML 1.0 characters; element and attribute names must also
+follow the XML `Name` grammar. Escaping rules:
 
 | Value | Behavior |
 | --- | --- |

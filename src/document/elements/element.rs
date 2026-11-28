@@ -1,0 +1,107 @@
+mod attributes;
+mod content;
+
+use core::fmt;
+use std::{fmt::Write, ops::Deref};
+
+pub use attributes::*;
+pub use content::*;
+use thiserror::Error;
+
+use crate::{Elements, InvalidXmlStrError, Writable, XmlStr};
+
+/// An XML element: a name, validated attributes and its content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Element<Name, Attrs, Text, Elem> {
+    /// Element name; must be a valid XML `Name`.
+    pub name: ElementName<Name>,
+    /// Attributes, written in order without duplicate validation.
+    pub attributes: Attrs,
+    /// Text or child elements, chosen by the [`ElementContent`] enum.
+    pub content: ElementContent<Text, Elem>,
+}
+
+impl<Name, Attrs, Text, Elem> Writable for Element<Name, Attrs, Text, Elem>
+where
+    Name: Writable,
+    Text: AsRef<str>,
+    Attrs: Attributes,
+    Elem: Elements,
+{
+    fn write(&self, write: &mut impl Write) -> fmt::Result {
+        write.write_str("<")?;
+        self.name.write(write)?;
+
+        self.attributes
+            .write(&mut WriteAttributes::new(&mut *write))?;
+
+        write.write_str(">")?;
+
+        self.content.write(write)?;
+
+        write.write_str("</")?;
+        self.name.write(write)?;
+        write.write_char('>')
+    }
+}
+
+/// Name of an element.
+///
+/// Validation checks XML characters; the full XML `Name` grammar is not enforced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElementName<S = &'static str>(XmlStr<S>);
+
+impl<S> Deref for ElementName<S> {
+    type Target = S;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<S: AsRef<str>> ElementName<S> {
+    /// Validates and creates an element name.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvalidElementNameError`] if the string contains characters
+    /// forbidden by XML.
+    pub fn try_from(value: S) -> Result<Self, InvalidElementNameError> {
+        Ok(Self(XmlStr::try_from(value)?))
+    }
+
+    /// Creates an element name without validation.
+    ///
+    /// This is useful for fixed names known to be valid XML `Name`s. The caller
+    /// is responsible for the validity of `value`.
+    pub fn unchecked(value: S) -> Self {
+        Self(XmlStr::unchecked(value))
+    }
+
+    /// Returns the underlying value.
+    pub fn into(self) -> S {
+        self.0.into()
+    }
+
+    /// Returns the name as a string slice.
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl<S: Writable> Writable for ElementName<S> {
+    fn write(&self, write: &mut impl Write) -> fmt::Result {
+        self.0.write(write)
+    }
+}
+
+/// Error returned when a string cannot be used as an element name.
+#[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
+#[error("the string cannot be used as an XML element name")]
+pub struct InvalidElementNameError;
+
+impl From<InvalidXmlStrError> for InvalidElementNameError {
+    fn from(_: InvalidXmlStrError) -> Self {
+        Self
+    }
+}

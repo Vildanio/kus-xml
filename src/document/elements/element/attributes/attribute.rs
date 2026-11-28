@@ -7,77 +7,23 @@ use thiserror::Error;
 
 use crate::{InvalidXmlStrError, Writable, XmlStr};
 
-/// A collection of attributes written in order.
-///
-/// It is assumed that implementation conforms xml spec and handles attribute name collisions.
-pub trait Attributes {
-    /// Writes the attributes into `writer`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the underlying formatter fails.
-    fn write<W: Write>(&self, writer: &mut WriteAttributes<W>) -> fmt::Result;
-}
-
-impl Attributes for () {
-    fn write<W: Write>(&self, _: &mut WriteAttributes<W>) -> fmt::Result {
-        Ok(())
-    }
-}
-
-impl<T: Attributes> Attributes for &[T] {
-    fn write<W: Write>(&self, write: &mut WriteAttributes<W>) -> fmt::Result {
-        for attribute in *self {
-            attribute.write(write)?;
-        }
-
-        Ok(())
-    }
-}
-
-/// Writes attributes into an underlying formatter.
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WriteAttributes<W> {
-    out: W,
-}
-
-impl<W: Write> WriteAttributes<W> {
-    /// Creates a writer around `out`.
-    pub fn new(out: W) -> Self {
-        Self { out }
-    }
-
-    /// Writes one attribute preceded by a space.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the underlying formatter fails.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "the by-value parameter is part of the existing public API"
-    )]
-    pub fn attribute(
-        &mut self,
-        attribute: Attribute<impl Writable, impl AsRef<str>>,
-    ) -> fmt::Result {
-        attribute.write(&mut self.out)
-    }
-}
-
 /// A single XML attribute.
 ///
 /// The types of fields are generic to be able to represent attributes
 /// with owned and borrowed fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Attribute<Name, Value> {
+pub struct Attribute<Name = &'static str, Value = &'static str> {
     /// Attribute name.
     pub name: AttributeName<Name>,
     /// Attribute value.
     pub value: AttributeValue<Value>,
 }
 
-impl<Name: Writable, Value: AsRef<str>> Writable for Attribute<Name, Value> {
+impl<Name, Value> Writable for Attribute<Name, Value>
+where
+    Name: Writable,
+    Value: AsRef<str>,
+{
     fn write(&self, write: &mut impl Write) -> fmt::Result {
         write.write_str(" ")?;
         self.name.write(&mut *write)?;
@@ -90,7 +36,7 @@ impl<Name: Writable, Value: AsRef<str>> Writable for Attribute<Name, Value> {
 ///
 /// Validation checks XML characters; the full XML `Name` grammar is not enforced.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AttributeName<S>(XmlStr<S>);
+pub struct AttributeName<S = &'static str>(XmlStr<S>);
 
 impl<S> Deref for AttributeName<S> {
     type Target = S;
@@ -156,7 +102,7 @@ impl From<InvalidXmlStrError> for InvalidAttributeNameError {
 /// - `'` -> `&apos;`
 /// - tab, line feed and carriage return -> a single space
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AttributeValue<S>(XmlStr<S>);
+pub struct AttributeValue<S = &'static str>(XmlStr<S>);
 
 impl<S> Deref for AttributeValue<S> {
     type Target = S;

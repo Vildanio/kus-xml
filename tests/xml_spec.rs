@@ -4,8 +4,8 @@ use std::fmt;
 
 use kus_xml::{
     Attribute, AttributeName, AttributeValue, Attributes, Document, DocumentDeclaration, Element,
-    ElementContent, Elements, InvalidAttributeNameError, InvalidAttributeValueError, TextContent,
-    Writable, WriteAttributes, WriteElements, XmlStr,
+    ElementContent, ElementName, Elements, InvalidAttributeNameError, InvalidAttributeValueError,
+    InvalidElementNameError, TextContent, Writable, WriteAttributes, WriteElements, XmlStr,
 };
 
 struct NoChildren;
@@ -20,11 +20,11 @@ struct TestAttributes;
 
 impl Attributes for TestAttributes {
     fn write<W: fmt::Write>(&self, writer: &mut WriteAttributes<W>) -> fmt::Result {
-        writer.attribute(Attribute {
+        writer.attribute(&Attribute {
             name: AttributeName::unchecked("id"),
             value: AttributeValue::try_from("42").unwrap(),
         })?;
-        writer.attribute(Attribute {
+        writer.attribute(&Attribute {
             name: AttributeName::unchecked("lang"),
             value: AttributeValue::try_from("en & \"US\"").unwrap(),
         })
@@ -54,15 +54,19 @@ fn declaration_uses_the_xml_declaration_production() {
 
 #[test]
 fn declaration_is_optional_for_a_document() {
-    let document = Document::<&str, &str, NoChildren> {
-        declaration: None,
-        root: NoChildren,
+    let document = Document {
+        declaration: Option::<DocumentDeclaration>::None,
+        root: Element {
+            name: ElementName::unchecked("root"),
+            attributes: (),
+            content: ElementContent::<&str, ()>::None,
+        },
     };
 
     let mut output = String::new();
     document.write(&mut output).unwrap();
 
-    assert_eq!(output, "");
+    assert_eq!(output, "<root></root>");
 }
 
 #[test]
@@ -85,6 +89,16 @@ fn text_content_escapes_the_three_forbidden_markup_characters() {
     text.write(&mut output).unwrap();
 
     assert_eq!(output, "a&amp;b&lt;c&gt;]]&gt; quotes \"' stay\tas-is");
+}
+
+#[test]
+fn escaped_text_is_written_verbatim() {
+    let text = TextContent::Escaped("a &amp; b &lt; c");
+
+    let mut output = String::new();
+    text.write(&mut output).unwrap();
+
+    assert_eq!(output, "a &amp; b &lt; c");
 }
 
 #[test]
@@ -121,6 +135,20 @@ fn validated_wrappers_reject_forbidden_characters() {
 }
 
 #[test]
+fn element_name_validation_and_unchecked() {
+    assert_eq!(ElementName::try_from("root").unwrap().as_str(), "root");
+    assert_eq!(
+        ElementName::try_from("bad\u{0001}").unwrap_err(),
+        InvalidElementNameError
+    );
+
+    let name = ElementName::unchecked("raw");
+    assert_eq!(name.as_str(), "raw");
+    let name: &str = name.into();
+    assert_eq!(name, "raw");
+}
+
+#[test]
 fn unchecked_wrappers_preserve_the_input() {
     let name = AttributeName::unchecked("lang");
     assert_eq!(name.as_str(), "lang");
@@ -138,7 +166,7 @@ fn element_writes_attributes_in_order_and_escapes_content() {
     let content: ElementContent<_, NoChildren> =
         ElementContent::Text(TextContent::Unescaped("Hello & goodbye"));
     let element = Element {
-        name: "root",
+        name: ElementName::unchecked("root"),
         attributes: TestAttributes,
         content,
     };
@@ -153,11 +181,146 @@ fn element_writes_attributes_in_order_and_escapes_content() {
 }
 
 #[test]
+fn attribute_slices_and_arrays_are_written_in_order() {
+    let slice_attributes = [
+        Attribute {
+            name: AttributeName::unchecked("first"),
+            value: AttributeValue::try_from("1").unwrap(),
+        },
+        Attribute {
+            name: AttributeName::unchecked("second"),
+            value: AttributeValue::try_from("2").unwrap(),
+        },
+    ];
+    let from_slice = Element {
+        name: ElementName::unchecked("attrs"),
+        attributes: slice_attributes.as_slice(),
+        content: ElementContent::<&str, ()>::None,
+    };
+
+    let mut output = String::new();
+    from_slice.write(&mut output).unwrap();
+    assert_eq!(output, "<attrs first=\"1\" second=\"2\"></attrs>");
+
+    let array_attributes = [
+        Attribute {
+            name: AttributeName::unchecked("first"),
+            value: AttributeValue::try_from("1").unwrap(),
+        },
+        Attribute {
+            name: AttributeName::unchecked("second"),
+            value: AttributeValue::try_from("2").unwrap(),
+        },
+    ];
+    let from_array = Element {
+        name: ElementName::unchecked("attrs"),
+        attributes: array_attributes,
+        content: ElementContent::<&str, ()>::None,
+    };
+
+    let mut output = String::new();
+    from_array.write(&mut output).unwrap();
+    assert_eq!(output, "<attrs first=\"1\" second=\"2\"></attrs>");
+}
+
+#[test]
+fn child_collections_are_written_in_order() {
+    let slice_children = [
+        Element {
+            name: ElementName::unchecked("first"),
+            attributes: (),
+            content: ElementContent::<&str, ()>::None,
+        },
+        Element {
+            name: ElementName::unchecked("second"),
+            attributes: (),
+            content: ElementContent::<&str, ()>::Text(TextContent::Unescaped("x & y")),
+        },
+    ];
+    let parent = Element {
+        name: ElementName::unchecked("parent"),
+        attributes: (),
+        content: ElementContent::<&str, _>::Elements(slice_children.as_slice()),
+    };
+
+    let mut output = String::new();
+    parent.write(&mut output).unwrap();
+    assert_eq!(
+        output,
+        "<parent><first></first><second>x &amp; y</second></parent>"
+    );
+
+    let array_children = [
+        Element {
+            name: ElementName::unchecked("first"),
+            attributes: (),
+            content: ElementContent::<&str, ()>::None,
+        },
+        Element {
+            name: ElementName::unchecked("second"),
+            attributes: (),
+            content: ElementContent::<&str, ()>::Text(TextContent::Unescaped("x & y")),
+        },
+    ];
+    let parent = Element {
+        name: ElementName::unchecked("parent"),
+        attributes: (),
+        content: ElementContent::<&str, _>::Elements(array_children),
+    };
+
+    let mut output = String::new();
+    parent.write(&mut output).unwrap();
+    assert_eq!(
+        output,
+        "<parent><first></first><second>x &amp; y</second></parent>"
+    );
+}
+
+#[test]
+fn document_with_default_declaration_and_children_is_well_formed() {
+    let children = [Element {
+        name: ElementName::unchecked("child"),
+        attributes: (),
+        content: ElementContent::<&str, ()>::Text(TextContent::Unescaped("a & b")),
+    }];
+    let document = Document {
+        declaration: Some(DocumentDeclaration::default()),
+        root: Element {
+            name: ElementName::unchecked("root"),
+            attributes: (),
+            content: ElementContent::<&str, _>::Elements(children.as_slice()),
+        },
+    };
+
+    let mut output = String::new();
+    document.write(&mut output).unwrap();
+
+    assert_eq!(
+        output,
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><root><child>a &amp; b</child></root>"
+    );
+}
+
+#[test]
 fn empty_element_uses_an_explicit_end_tag() {
     let element = Element {
-        name: "empty",
+        name: ElementName::unchecked("empty"),
         attributes: (),
         content: ElementContent::<&str, NoChildren>::None,
+    };
+
+    let mut output = String::new();
+    element.write(&mut output).unwrap();
+
+    assert_eq!(output, "<empty></empty>");
+}
+
+#[test]
+fn empty_child_collection_writes_nothing() {
+    let element = Element {
+        name: ElementName::unchecked("empty"),
+        attributes: (),
+        content: ElementContent::<&str, ()>::Elements(()),
     };
 
     let mut output = String::new();
