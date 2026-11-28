@@ -29,8 +29,9 @@ Generation only; the crate is not published yet. The writer
 targets XML 1.0 (Fifth Edition, W3C Recommendation, 26 November 2008) text and
 UTF-8, does not convert between encodings, and does not parse XML or verify the
 bytes it produces. It currently covers declarations, elements, attributes, text
-content and nested elements. See [Type safety](docs/type-safety.md) for the
-exact guarantees. Progress is tracked in
+content, nested elements, comments and processing instructions. See
+[Type safety](docs/type-safety.md) for the exact guarantees. Progress is tracked
+in
 [GitHub issues](https://github.com/Vildanio/kus-xml/issues) and
 [GitHub milestones](https://github.com/Vildanio/kus-xml/milestones).
 

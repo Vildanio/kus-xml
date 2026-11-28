@@ -7,10 +7,12 @@ use std::{
 };
 
 use kus_xml::{
-    AsyncWrite, Attribute, AttributeName, AttributeValue, Attributes, Document,
+    AsyncWrite, Attribute, AttributeName, AttributeValue, Attributes, Comment, Document,
     DocumentDeclaration, Element, ElementContent, ElementName, Elements, InvalidAttributeNameError,
-    InvalidAttributeValueError, InvalidElementNameError, Standalone, TextContent, Writable,
-    WriteAttributes, WriteElements, XmlEncoding, XmlStr, XmlVersion,
+    InvalidAttributeValueError, InvalidElementNameError, InvalidXmlCommentError,
+    InvalidXmlProcessingInstructionDataError, InvalidXmlProcessingInstructionTargetError,
+    ProcessingInstruction, ProcessingInstructionData, ProcessingInstructionTarget, Standalone,
+    TextContent, Writable, WriteAttributes, WriteElements, XmlEncoding, XmlStr, XmlVersion,
 };
 
 fn block_on<F: Future>(future: F) -> F::Output {
@@ -436,4 +438,100 @@ fn writer_errors_are_propagated() {
         .is_err()
     );
     assert!(block_on(DocumentDeclaration::default().write(&mut FailingWriter)).is_err());
+}
+
+#[test]
+fn comments_write_validated_content_verbatim() {
+    let comment = Comment::try_from("a - b & < >").unwrap();
+    let mut output = String::new();
+    block_on(comment.write(&mut output)).unwrap();
+    assert_eq!(output, "<!--a - b & < >-->");
+
+    let empty = Comment::try_from("").unwrap();
+    let mut output = String::new();
+    block_on(empty.write(&mut output)).unwrap();
+    assert_eq!(output, "<!---->");
+}
+
+#[test]
+fn comments_reject_forbidden_content() {
+    for invalid in ["a--b", "a-", "--", "a\u{0000}"] {
+        assert!(
+            Comment::try_from(invalid).is_err(),
+            "comment content {invalid:?} must be rejected"
+        );
+    }
+
+    assert_eq!(
+        Comment::try_from("a--b").unwrap_err(),
+        InvalidXmlCommentError
+    );
+}
+
+#[test]
+fn processing_instructions_write_target_and_optional_data() {
+    let with_data = ProcessingInstruction {
+        target: ProcessingInstructionTarget::try_from("xml-stylesheet").unwrap(),
+        data: Some(ProcessingInstructionData::try_from("href=\"style.xsl\" & more").unwrap()),
+    };
+    let mut output = String::new();
+    block_on(with_data.write(&mut output)).unwrap();
+    assert_eq!(output, "<?xml-stylesheet href=\"style.xsl\" & more?>");
+
+    let without_data = ProcessingInstruction {
+        target: ProcessingInstructionTarget::unchecked("target"),
+        data: None::<ProcessingInstructionData>,
+    };
+    let mut output = String::new();
+    block_on(without_data.write(&mut output)).unwrap();
+    assert_eq!(output, "<?target?>");
+
+    let empty_data = ProcessingInstruction {
+        target: ProcessingInstructionTarget::unchecked("target"),
+        data: Some(ProcessingInstructionData::try_from("").unwrap()),
+    };
+    let mut output = String::new();
+    block_on(empty_data.write(&mut output)).unwrap();
+    assert_eq!(output, "<?target ?>");
+}
+
+#[test]
+fn processing_instruction_targets_reject_invalid_names() {
+    for invalid in ["xml", "XML", "xMl", "1target", "target name", "bad\u{0000}"] {
+        assert!(
+            ProcessingInstructionTarget::try_from(invalid).is_err(),
+            "processing instruction target {invalid:?} must be rejected"
+        );
+    }
+
+    assert_eq!(
+        ProcessingInstructionTarget::try_from("xml").unwrap_err(),
+        InvalidXmlProcessingInstructionTargetError
+    );
+}
+
+#[test]
+fn processing_instruction_data_rejects_terminator_and_invalid_characters() {
+    for invalid in ["a?>b", "?>", "bad\u{000B}"] {
+        assert!(
+            ProcessingInstructionData::try_from(invalid).is_err(),
+            "processing instruction data {invalid:?} must be rejected"
+        );
+    }
+
+    assert_eq!(
+        ProcessingInstructionData::try_from("a?>b").unwrap_err(),
+        InvalidXmlProcessingInstructionDataError
+    );
+}
+
+#[test]
+fn comments_and_processing_instructions_propagate_writer_errors() {
+    assert!(block_on(Comment::try_from("text").unwrap().write(&mut FailingWriter)).is_err());
+
+    let instruction = ProcessingInstruction {
+        target: ProcessingInstructionTarget::unchecked("target"),
+        data: None::<ProcessingInstructionData>,
+    };
+    assert!(block_on(instruction.write(&mut FailingWriter)).is_err());
 }

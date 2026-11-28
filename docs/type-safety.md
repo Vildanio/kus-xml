@@ -21,6 +21,14 @@ gate are described in the [README](../README.md).
 - Element syntax is correct: attributes are preceded by a space, the end tag
   uses the same name as the start tag, and empty elements are written as an
   explicit start/end tag pair.
+- `Comment::try_from` rejects characters forbidden by XML 1.0, a `--` sequence
+  and content ending with `-`. Validated comments are written verbatim between
+  `<!--` and `-->`.
+- `ProcessingInstructionTarget::try_from` validates the full XML 1.0 `Name`
+  grammar and rejects the reserved `xml` target in any capitalization.
+  `ProcessingInstructionData::try_from` rejects forbidden characters and the
+  `?>` terminator. A processing instruction writes one space between target and
+  data when data is present.
 - `DocumentDeclaration` stores `version` as `XmlVersion` and `encoding` as
   `XmlEncoding`. Their `try_from` constructors validate `VersionNum` (`1.`
   followed by at least one digit) and `EncName`, so those fields cannot hold
@@ -40,6 +48,9 @@ gate are described in the [README](../README.md).
 - Namespaces are not validated. `:` is accepted as a `NameChar`, but prefix
   bindings, `xmlns` attributes, undeclared prefixes and reserved `xml*` names
   are not checked. The XML Namespaces specification is out of scope.
+- Comments and processing instructions are standalone writable nodes. They are
+  not yet accepted as `ElementContent` variants or as document prolog/epilog
+  items.
 - `TextContent::Escaped` is written verbatim. The caller must ensure it contains
   only XML `Char`s, no literal `&` or `<`, and no `]]>` sequence.
 - `unchecked` constructors on `XmlStr`, `XmlName`, `ElementName`,

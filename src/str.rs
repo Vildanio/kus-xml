@@ -2,16 +2,29 @@
 
 /// Validation rule for the XML `Char` production.
 pub mod char;
+/// Validation rule for XML comment content.
+pub mod comment;
 /// Validation rule for the XML `EncName` production.
 pub mod encoding;
 /// Validation rule for the XML `Name` production.
 pub mod name;
+/// Validation rule for processing instruction data.
+pub mod processing_instruction_data;
+/// Validation rule for a processing instruction target.
+pub mod processing_instruction_target;
 /// Validation rule for the XML `VersionNum` production.
 pub mod version;
 
 pub use char::{InvalidXmlStrError, XmlStrRule};
+pub use comment::{InvalidXmlCommentError, XmlCommentRule};
 pub use encoding::{InvalidXmlEncodingError, XmlEncodingRule};
 pub use name::{InvalidXmlNameError, XmlNameRule};
+pub use processing_instruction_data::{
+    InvalidXmlProcessingInstructionDataError, XmlProcessingInstructionDataRule,
+};
+pub use processing_instruction_target::{
+    InvalidXmlProcessingInstructionTargetError, XmlProcessingInstructionTargetRule,
+};
 pub use version::{InvalidXmlVersionError, XmlVersionRule};
 
 use core::{marker::PhantomData, ops::Deref};
@@ -90,3 +103,12 @@ pub type XmlVersion<S> = Validated<S, XmlVersionRule>;
 
 /// A string validated against the XML `EncName` production.
 pub type XmlEncoding<S> = Validated<S, XmlEncodingRule>;
+
+/// A string validated as XML comment content.
+pub type XmlComment<S> = Validated<S, XmlCommentRule>;
+
+/// A string validated as processing instruction data.
+pub type XmlProcessingInstructionData<S> = Validated<S, XmlProcessingInstructionDataRule>;
+
+/// A string validated as a processing instruction target.
+pub type XmlProcessingInstructionTarget<S> = Validated<S, XmlProcessingInstructionTargetRule>;
