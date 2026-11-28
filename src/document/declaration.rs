@@ -1,6 +1,6 @@
-use core::fmt::{self, Write};
+use core::fmt;
 
-use crate::{Writable, XmlEncoding, XmlVersion};
+use crate::{AsyncWrite, Writable, XmlEncoding, XmlVersion};
 
 /// The `<?xml ... ?>` declaration at the start of a document.
 ///
@@ -26,11 +26,13 @@ pub enum Standalone {
 }
 
 impl Writable for Standalone {
-    fn write(&self, write: &mut impl Write) -> fmt::Result {
-        write.write_str(match self {
-            Self::Yes => "yes",
-            Self::No => "no",
-        })
+    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
+        write
+            .write_str(match self {
+                Self::Yes => "yes",
+                Self::No => "no",
+            })
+            .await
     }
 }
 
@@ -54,19 +56,19 @@ where
     /// # Errors
     ///
     /// Returns an error if `write` fails.
-    fn write(&self, write: &mut impl Write) -> fmt::Result {
-        write.write_str("<?xml version=\"")?;
-        write.write_str(self.version.as_str())?;
-        write.write_str("\" encoding=\"")?;
-        write.write_str(self.encoding.as_str())?;
-        write.write_char('"')?;
+    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
+        write.write_str("<?xml version=\"").await?;
+        write.write_str(self.version.as_str()).await?;
+        write.write_str("\" encoding=\"").await?;
+        write.write_str(self.encoding.as_str()).await?;
+        write.write_char('"').await?;
 
         if let Some(standalone) = self.standalone {
-            write.write_str(" standalone=\"")?;
-            standalone.write(write)?;
-            write.write_char('"')?;
+            write.write_str(" standalone=\"").await?;
+            standalone.write(write).await?;
+            write.write_char('"').await?;
         }
 
-        write.write_str("?>")
+        write.write_str("?>").await
     }
 }

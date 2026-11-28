@@ -1,25 +1,32 @@
 mod attribute;
 pub use attribute::*;
 
-use crate::Writable;
-use core::fmt::{self, Write};
+use crate::{AsyncWrite, Writable};
+use core::{fmt, future::Future};
 
 /// A collection of attributes written in order.
 ///
 /// Implementations are expected to conform to the XML specification and to
 /// handle attribute-name collisions.
+#[expect(
+    async_fn_in_trait,
+    reason = "the crate does not require Send futures; the caller chooses the executor"
+)]
 pub trait Attributes {
     /// Writes the attributes into `writer`.
     ///
     /// # Errors
     ///
-    /// Returns an error if the underlying formatter fails.
-    fn write<W: Write>(&self, writer: &mut WriteAttributes<W>) -> fmt::Result;
+    /// Returns an error if the underlying sink fails.
+    async fn write<W: AsyncWrite>(&self, writer: &mut WriteAttributes<'_, W>) -> fmt::Result;
 }
 
 impl Attributes for () {
-    fn write<W: Write>(&self, _: &mut WriteAttributes<W>) -> fmt::Result {
-        Ok(())
+    fn write<W: AsyncWrite>(
+        &self,
+        _: &mut WriteAttributes<'_, W>,
+    ) -> impl Future<Output = fmt::Result> {
+        core::future::ready(Ok(()))
     }
 }
 
@@ -28,9 +35,9 @@ where
     Name: Writable,
     Value: AsRef<str>,
 {
-    fn write<W: Write>(&self, write: &mut WriteAttributes<W>) -> fmt::Result {
+    async fn write<W: AsyncWrite>(&self, writer: &mut WriteAttributes<'_, W>) -> fmt::Result {
         for attribute in *self {
-            write.attribute(attribute)?;
+            writer.attribute(attribute).await?;
         }
 
         Ok(())
@@ -42,24 +49,24 @@ where
     Name: Writable,
     Value: AsRef<str>,
 {
-    fn write<W: Write>(&self, write: &mut WriteAttributes<W>) -> fmt::Result {
+    async fn write<W: AsyncWrite>(&self, writer: &mut WriteAttributes<'_, W>) -> fmt::Result {
         for attribute in self {
-            write.attribute(attribute)?;
+            writer.attribute(attribute).await?;
         }
 
         Ok(())
     }
 }
 
-/// Writes attributes into an underlying formatter.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WriteAttributes<W> {
-    out: W,
+/// Writes attributes into an underlying sink.
+#[derive(Debug, PartialEq, Eq)]
+pub struct WriteAttributes<'w, W> {
+    out: &'w mut W,
 }
 
-impl<W: Write> WriteAttributes<W> {
+impl<'w, W: AsyncWrite> WriteAttributes<'w, W> {
     /// Creates a writer around `out`.
-    pub fn new(out: W) -> Self {
+    pub fn new(out: &'w mut W) -> Self {
         Self { out }
     }
 
@@ -67,11 +74,15 @@ impl<W: Write> WriteAttributes<W> {
     ///
     /// # Errors
     ///
-    /// Returns an error if the underlying formatter fails.
-    pub fn attribute(
-        &mut self,
-        attribute: &Attribute<impl Writable, impl AsRef<str>>,
-    ) -> fmt::Result {
-        attribute.write(&mut self.out)
+    /// Returns an error if the underlying sink fails.
+    pub fn attribute<'a, Name, Value>(
+        &'a mut self,
+        attribute: &'a Attribute<Name, Value>,
+    ) -> impl Future<Output = fmt::Result> + 'a
+    where
+        Name: Writable,
+        Value: AsRef<str>,
+    {
+        attribute.write(&mut *self.out)
     }
 }

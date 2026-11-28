@@ -1,6 +1,6 @@
-use core::fmt::{self, Write};
+use core::fmt;
 
-use crate::{Elements, Writable, WriteElements};
+use crate::{AsyncWrite, Elements, Writable, WriteElements};
 
 /// Content of an element: either escaped text or borrowed child elements.
 #[non_exhaustive]
@@ -20,11 +20,13 @@ where
     Text: AsRef<str>,
     Elem: Elements,
 {
-    fn write(&self, write: &mut impl Write) -> fmt::Result {
+    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
         match self {
             ElementContent::None => Ok(()),
-            ElementContent::Text(text) => text.write(write),
-            ElementContent::Elements(elements) => elements.write(&mut WriteElements { write }),
+            ElementContent::Text(text) => text.write(write).await,
+            ElementContent::Elements(elements) => {
+                elements.write(&mut WriteElements::new(write)).await
+            }
         }
     }
 }
@@ -45,16 +47,16 @@ impl<T> Writable for TextContent<T>
 where
     T: AsRef<str>,
 {
-    fn write(&self, write: &mut impl Write) -> fmt::Result {
+    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
         match self {
-            TextContent::Escaped(escaped) => write.write_str(escaped.as_ref()),
+            TextContent::Escaped(escaped) => write.write_str(escaped.as_ref()).await,
             TextContent::Unescaped(unescaped) => {
                 for c in unescaped.as_ref().chars() {
                     match c {
-                        '&' => write.write_str("&amp;")?,
-                        '<' => write.write_str("&lt;")?,
-                        '>' => write.write_str("&gt;")?,
-                        c => write.write_char(c)?,
+                        '&' => write.write_str("&amp;").await?,
+                        '<' => write.write_str("&lt;").await?,
+                        '>' => write.write_str("&gt;").await?,
+                        c => write.write_char(c).await?,
                     }
                 }
                 Ok(())

@@ -1,11 +1,8 @@
-use core::{
-    fmt::{self, Write},
-    ops::Deref,
-};
+use core::{fmt, ops::Deref};
 
 use thiserror::Error;
 
-use crate::{InvalidXmlNameError, InvalidXmlStrError, Writable, XmlName, XmlStr};
+use crate::{AsyncWrite, InvalidXmlNameError, InvalidXmlStrError, Writable, XmlName, XmlStr};
 
 /// A single XML attribute.
 ///
@@ -24,11 +21,11 @@ where
     Name: Writable,
     Value: AsRef<str>,
 {
-    fn write(&self, write: &mut impl Write) -> fmt::Result {
-        write.write_str(" ")?;
-        self.name.write(&mut *write)?;
-        write.write_str("=")?;
-        self.value.write(&mut *write)
+    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
+        write.write_str(" ").await?;
+        self.name.write(&mut *write).await?;
+        write.write_str("=").await?;
+        self.value.write(&mut *write).await
     }
 }
 
@@ -78,8 +75,8 @@ impl<S: AsRef<str>> AttributeName<S> {
 }
 
 impl<S: Writable> Writable for AttributeName<S> {
-    fn write(&self, write: &mut impl Write) -> fmt::Result {
-        self.0.write(write)
+    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
+        self.0.write(write).await
     }
 }
 
@@ -149,21 +146,21 @@ impl<S: AsRef<str>> Writable for AttributeValue<S> {
     /// # Errors
     ///
     /// Returns an error if writing to `write` fails.
-    fn write(&self, write: &mut impl Write) -> fmt::Result {
-        write.write_str("\"")?;
+    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
+        write.write_str("\"").await?;
 
         for c in self.as_str().chars() {
             match c {
-                '\t' | '\n' | '\r' => write.write_str(" ")?,
-                '&' => write.write_str("&amp;")?,
-                '<' => write.write_str("&lt;")?,
-                '"' => write.write_str("&quot;")?,
-                '\'' => write.write_str("&apos;")?,
-                c => write.write_char(c)?,
+                '\t' | '\n' | '\r' => write.write_str(" ").await?,
+                '&' => write.write_str("&amp;").await?,
+                '<' => write.write_str("&lt;").await?,
+                '"' => write.write_str("&quot;").await?,
+                '\'' => write.write_str("&apos;").await?,
+                c => write.write_char(c).await?,
             }
         }
 
-        write.write_str("\"")
+        write.write_str("\"").await
     }
 }
 

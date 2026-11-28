@@ -17,7 +17,7 @@ use kus_xml::{
     ElementContent, ElementName, TextContent, Writable,
 };
 
-use support::Fixture;
+use support::{Fixture, block_on};
 
 const EXPECTED_COMPARISON_OUTPUT: &str =
     "<root lang=\"en\"><child>Hello world</child></root>";
@@ -97,8 +97,7 @@ fn children_fixture(count: usize) -> Vec<Element<&'static str, (), &'static str,
 }
 
 fn write_into_string(document: &impl Writable, output: &mut String) {
-    black_box(document)
-        .write(output)
+    block_on(black_box(document).write(output))
         .expect("writing a document into a String cannot fail");
 }
 
@@ -122,7 +121,7 @@ fn bench_document(c: &mut Criterion) {
     ] {
         let document = text_document(text, Declaration::Off);
         let mut expected = String::new();
-        document.write(&mut expected).expect("fixture document is writable");
+        block_on(document.write(&mut expected)).expect("fixture document is writable");
         let bytes = u64::try_from(expected.len()).expect("output length fits in u64");
         group.throughput(Throughput::Bytes(bytes));
 
@@ -265,8 +264,7 @@ fn write_xml(buffer: &mut Vec<u8>) -> xml::writer::Result<()> {
 
 fn assert_comparison_parity() {
     let mut kus_xml_output = String::new();
-    comparison_document()
-        .write(&mut kus_xml_output)
+    block_on(comparison_document().write(&mut kus_xml_output))
         .expect("comparison document is writable");
     assert_eq!(
         kus_xml_output, EXPECTED_COMPARISON_OUTPUT,

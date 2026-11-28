@@ -1,34 +1,56 @@
 //! Integration tests for XML 1.0 compliance and the public writer API.
 
-use std::fmt;
+use std::{
+    fmt,
+    future::Future,
+    task::{Context, Poll, Waker},
+};
 
 use kus_xml::{
-    Attribute, AttributeName, AttributeValue, Attributes, Document, DocumentDeclaration, Element,
-    ElementContent, ElementName, Elements, InvalidAttributeNameError, InvalidAttributeValueError,
-    InvalidElementNameError, Standalone, TextContent, Writable, WriteAttributes, WriteElements,
-    XmlEncoding, XmlStr, XmlVersion,
+    AsyncWrite, Attribute, AttributeName, AttributeValue, Attributes, Document,
+    DocumentDeclaration, Element, ElementContent, ElementName, Elements, InvalidAttributeNameError,
+    InvalidAttributeValueError, InvalidElementNameError, Standalone, TextContent, Writable,
+    WriteAttributes, WriteElements, XmlEncoding, XmlStr, XmlVersion,
 };
+
+fn block_on<F: Future>(future: F) -> F::Output {
+    let mut future = Box::pin(future);
+    let waker = Waker::noop();
+    let mut context = Context::from_waker(waker);
+    loop {
+        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+            return output;
+        }
+    }
+}
 
 struct NoChildren;
 
 impl Elements for NoChildren {
-    fn write<W>(&self, _: &mut WriteElements<W>) -> fmt::Result {
-        Ok(())
+    fn write<W: AsyncWrite>(
+        &self,
+        _: &mut WriteElements<'_, W>,
+    ) -> impl Future<Output = fmt::Result> {
+        core::future::ready(Ok(()))
     }
 }
 
 struct TestAttributes;
 
 impl Attributes for TestAttributes {
-    fn write<W: fmt::Write>(&self, writer: &mut WriteAttributes<W>) -> fmt::Result {
-        writer.attribute(&Attribute {
-            name: AttributeName::unchecked("id"),
-            value: AttributeValue::try_from("42").unwrap(),
-        })?;
-        writer.attribute(&Attribute {
-            name: AttributeName::unchecked("lang"),
-            value: AttributeValue::try_from("en & \"US\"").unwrap(),
-        })
+    async fn write<W: AsyncWrite>(&self, writer: &mut WriteAttributes<'_, W>) -> fmt::Result {
+        writer
+            .attribute(&Attribute {
+                name: AttributeName::unchecked("id"),
+                value: AttributeValue::try_from("42").unwrap(),
+            })
+            .await?;
+        writer
+            .attribute(&Attribute {
+                name: AttributeName::unchecked("lang"),
+                value: AttributeValue::try_from("en & \"US\"").unwrap(),
+            })
+            .await
     }
 }
 
@@ -49,7 +71,7 @@ fn declaration_uses_the_xml_declaration_production() {
     };
 
     let mut output = String::new();
-    declaration.write(&mut output).unwrap();
+    block_on(declaration.write(&mut output)).unwrap();
 
     assert_eq!(output, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
 }
@@ -64,7 +86,7 @@ fn declaration_writes_standalone() {
         };
 
         let mut output = String::new();
-        declaration.write(&mut output).unwrap();
+        block_on(declaration.write(&mut output)).unwrap();
 
         assert_eq!(
             output,
@@ -102,7 +124,7 @@ fn declaration_is_optional_for_a_document() {
     };
 
     let mut output = String::new();
-    document.write(&mut output).unwrap();
+    block_on(document.write(&mut output)).unwrap();
 
     assert_eq!(output, "<root></root>");
 }
@@ -112,7 +134,7 @@ fn attribute_values_are_escaped_and_whitespace_is_normalized() {
     let value = AttributeValue::try_from("a&b<c>d\"e'f\tg\nh\ri").unwrap();
 
     let mut output = String::new();
-    value.write(&mut output).unwrap();
+    block_on(value.write(&mut output)).unwrap();
 
     // `>` needs no escape in an attribute value; each XML whitespace character
     // becomes one space (it is not collapsed any further for CDATA values).
@@ -124,7 +146,7 @@ fn text_content_escapes_the_three_forbidden_markup_characters() {
     let text = TextContent::Unescaped("a&b<c>]]> quotes \"' stay\tas-is");
 
     let mut output = String::new();
-    text.write(&mut output).unwrap();
+    block_on(text.write(&mut output)).unwrap();
 
     assert_eq!(output, "a&amp;b&lt;c&gt;]]&gt; quotes \"' stay\tas-is");
 }
@@ -134,7 +156,7 @@ fn escaped_text_is_written_verbatim() {
     let text = TextContent::Escaped("a &amp; b &lt; c");
 
     let mut output = String::new();
-    text.write(&mut output).unwrap();
+    block_on(text.write(&mut output)).unwrap();
 
     assert_eq!(output, "a &amp; b &lt; c");
 }
@@ -245,7 +267,7 @@ fn element_writes_attributes_in_order_and_escapes_content() {
     };
 
     let mut output = String::new();
-    element.write(&mut output).unwrap();
+    block_on(element.write(&mut output)).unwrap();
 
     assert_eq!(
         output,
@@ -272,7 +294,7 @@ fn attribute_slices_and_arrays_are_written_in_order() {
     };
 
     let mut output = String::new();
-    from_slice.write(&mut output).unwrap();
+    block_on(from_slice.write(&mut output)).unwrap();
     assert_eq!(output, "<attrs first=\"1\" second=\"2\"></attrs>");
 
     let array_attributes = [
@@ -292,7 +314,7 @@ fn attribute_slices_and_arrays_are_written_in_order() {
     };
 
     let mut output = String::new();
-    from_array.write(&mut output).unwrap();
+    block_on(from_array.write(&mut output)).unwrap();
     assert_eq!(output, "<attrs first=\"1\" second=\"2\"></attrs>");
 }
 
@@ -317,7 +339,7 @@ fn child_collections_are_written_in_order() {
     };
 
     let mut output = String::new();
-    parent.write(&mut output).unwrap();
+    block_on(parent.write(&mut output)).unwrap();
     assert_eq!(
         output,
         "<parent><first></first><second>x &amp; y</second></parent>"
@@ -342,7 +364,7 @@ fn child_collections_are_written_in_order() {
     };
 
     let mut output = String::new();
-    parent.write(&mut output).unwrap();
+    block_on(parent.write(&mut output)).unwrap();
     assert_eq!(
         output,
         "<parent><first></first><second>x &amp; y</second></parent>"
@@ -366,7 +388,7 @@ fn document_with_default_declaration_and_children_is_well_formed() {
     };
 
     let mut output = String::new();
-    document.write(&mut output).unwrap();
+    block_on(document.write(&mut output)).unwrap();
 
     assert_eq!(
         output,
@@ -383,7 +405,7 @@ fn empty_element_uses_an_explicit_end_tag() {
     };
 
     let mut output = String::new();
-    element.write(&mut output).unwrap();
+    block_on(element.write(&mut output)).unwrap();
 
     assert_eq!(output, "<empty></empty>");
 }
@@ -397,27 +419,21 @@ fn empty_child_collection_writes_nothing() {
     };
 
     let mut output = String::new();
-    element.write(&mut output).unwrap();
+    block_on(element.write(&mut output)).unwrap();
 
     assert_eq!(output, "<empty></empty>");
 }
 
 #[test]
 fn writer_errors_are_propagated() {
+    assert!(block_on(TextContent::Unescaped("text").write(&mut FailingWriter)).is_err());
     assert!(
-        TextContent::Unescaped("text")
-            .write(&mut FailingWriter)
-            .is_err()
+        block_on(
+            AttributeValue::try_from("value")
+                .unwrap()
+                .write(&mut FailingWriter)
+        )
+        .is_err()
     );
-    assert!(
-        AttributeValue::try_from("value")
-            .unwrap()
-            .write(&mut FailingWriter)
-            .is_err()
-    );
-    assert!(
-        DocumentDeclaration::default()
-            .write(&mut FailingWriter)
-            .is_err()
-    );
+    assert!(block_on(DocumentDeclaration::default().write(&mut FailingWriter)).is_err());
 }
