@@ -19,12 +19,11 @@ use kus_xml::{
 
 use support::{Fixture, block_on};
 
-const EXPECTED_COMPARISON_OUTPUT: &str =
-    "<root lang=\"en\"><child>Hello world</child></root>";
+const EXPECTED_COMPARISON_OUTPUT: &str = "<root lang=\"en\"><child>Hello world</child></root>";
 
 const ATTRIBUTE_NAMES: [&str; 16] = [
-    "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11", "a12", "a13",
-    "a14", "a15",
+    "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11", "a12", "a13", "a14",
+    "a15",
 ];
 
 #[derive(Debug, Clone, Copy)]
@@ -125,13 +124,17 @@ fn bench_document(c: &mut Criterion) {
         let bytes = u64::try_from(expected.len()).expect("output length fits in u64");
         group.throughput(Throughput::Bytes(bytes));
 
-        group.bench_with_input(BenchmarkId::new("text/fresh", label), &document, |b, doc| {
-            b.iter(|| {
-                let mut output = String::new();
-                write_into_string(doc, &mut output);
-                black_box(output)
-            });
-        });
+        group.bench_with_input(
+            BenchmarkId::new("text/fresh", label),
+            &document,
+            |b, doc| {
+                b.iter(|| {
+                    let mut output = String::new();
+                    write_into_string(doc, &mut output);
+                    black_box(output)
+                });
+            },
+        );
 
         group.bench_with_input(
             BenchmarkId::new("text/preallocated", label),
@@ -189,7 +192,9 @@ fn bench_document(c: &mut Criterion) {
     for count in [1, 10, 100, 1000] {
         let children = children_fixture(count);
         let document = children_document(&children);
-        group.throughput(Throughput::Elements(u64::try_from(count).expect("count fits in u64")));
+        group.throughput(Throughput::Elements(
+            u64::try_from(count).expect("count fits in u64"),
+        ));
         group.bench_with_input(BenchmarkId::new("children", count), &document, |b, doc| {
             b.iter(|| {
                 let mut output = String::new();

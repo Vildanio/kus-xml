@@ -23,8 +23,9 @@ is built.
 - **Future parsing.** Parsing is planned as an additive layer that reuses the
   same validated types and conformance rules.
 
-# Current status
-Current status: generation only; the crate is not published yet. The writer
+## Current status
+
+Generation only; the crate is not published yet. The writer
 targets XML 1.0 (Fifth Edition, W3C Recommendation, 26 November 2008) text and
 UTF-8, does not convert between encodings, and does not parse XML or verify the
 bytes it produces. It currently covers declarations, elements, attributes, text
