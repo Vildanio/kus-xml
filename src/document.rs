@@ -1,4 +1,4 @@
-use std::fmt::{self, Write};
+use core::fmt;
 
 mod declaration;
 mod elements;
@@ -6,7 +6,7 @@ mod elements;
 pub use declaration::*;
 pub use elements::*;
 
-use crate::Writable;
+use crate::{AsyncWrite, Writable};
 
 /// A complete XML document: declaration plus root element.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,11 +27,11 @@ where
     Attrs: Attributes,
     Elem: Elements,
 {
-    fn write(&self, write: &mut impl Write) -> fmt::Result {
+    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
         if let Some(declaration) = &self.declaration {
-            declaration.write(write)?;
+            declaration.write(write).await?;
         }
 
-        self.root.write(write)
+        self.root.write(write).await
     }
 }

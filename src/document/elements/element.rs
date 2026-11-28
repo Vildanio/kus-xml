@@ -1,14 +1,13 @@
 mod attributes;
 mod content;
 
-use core::fmt;
-use std::{fmt::Write, ops::Deref};
+use core::{fmt, ops::Deref};
 
 pub use attributes::*;
 pub use content::*;
 use thiserror::Error;
 
-use crate::{Elements, InvalidXmlNameError, Writable, XmlName};
+use crate::{AsyncWrite, Elements, InvalidXmlNameError, Writable, XmlName};
 
 /// An XML element: a name, validated attributes and its content.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,20 +27,21 @@ where
     Attrs: Attributes,
     Elem: Elements,
 {
-    fn write(&self, write: &mut impl Write) -> fmt::Result {
-        write.write_str("<")?;
-        self.name.write(write)?;
+    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
+        write.write_str("<").await?;
+        self.name.write(write).await?;
 
         self.attributes
-            .write(&mut WriteAttributes::new(&mut *write))?;
+            .write(&mut WriteAttributes::new(&mut *write))
+            .await?;
 
-        write.write_str(">")?;
+        write.write_str(">").await?;
 
-        self.content.write(write)?;
+        self.content.write(write).await?;
 
-        write.write_str("</")?;
-        self.name.write(write)?;
-        write.write_char('>')
+        write.write_str("</").await?;
+        self.name.write(write).await?;
+        write.write_char('>').await
     }
 }
 
@@ -91,8 +91,8 @@ impl<S: AsRef<str>> ElementName<S> {
 }
 
 impl<S: Writable> Writable for ElementName<S> {
-    fn write(&self, write: &mut impl Write) -> fmt::Result {
-        self.0.write(write)
+    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
+        self.0.write(write).await
     }
 }
 

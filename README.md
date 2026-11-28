@@ -3,16 +3,61 @@
 A declarative, zero-copy XML writer for Rust.
 
 Values are validated once, stored as borrowed strings or collections of your
-choosing, and streamed straight into any `std::fmt::Write` (for example,
-`String`). No DOM or intermediate buffer is built.
+choosing, and streamed straight into any `AsyncWrite` sink (`String` works
+through the blanket `fmt::Write` implementation). No DOM or intermediate buffer
+is built.
+
+## Goals
+
+- **Type safety.** Invalid names, values, versions and encodings are rejected
+  when values are constructed, so well-typed values produce well-formed output
+  by construction.
+- **Performance.** Validation happens once and documents are streamed directly
+  into the caller's sink. Allocation and owned storage are optional and chosen
+  by the user, not imposed by the library.
+- **Full XML 1.0 conformance.** Complete XML 1.0 support is the release gate:
+  the crate is not published until the specification is fully implemented.
+  XML 1.1 is not planned in the foreseeable future.
+- **Runtime independence.** The core is `no_std` and async-friendly: the crate
+  provides futures, while the caller provides the executor and the sink.
+- **Future parsing.** Parsing is planned as an additive layer that reuses the
+  same validated types and conformance rules.
+
+## Current status
+
+Generation only; the crate is not published yet. The writer
+targets XML 1.0 (Fifth Edition, W3C Recommendation, 26 November 2008) text and
+UTF-8, does not convert between encodings, and does not parse XML or verify the
+bytes it produces. It currently covers declarations, elements, attributes, text
+content and nested elements. See [Type safety](docs/type-safety.md) for the
+exact guarantees. Progress is tracked in
+[GitHub issues](https://github.com/Vildanio/kus-xml/issues) and
+[GitHub milestones](https://github.com/Vildanio/kus-xml/milestones).
 
 ## Usage
 
 ```rust
+use std::{
+    future::Future,
+    task::{Context, Poll, Waker},
+};
+
 use kus_xml::{
     Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element,
     ElementContent, ElementName, TextContent, Writable, XmlEncoding, XmlVersion,
 };
+
+// The library does not provide an executor; this helper is only for the example.
+fn block_on<F: Future>(future: F) -> F::Output {
+    let mut future = Box::pin(future);
+    let waker = Waker::noop();
+    let mut context = Context::from_waker(waker);
+    loop {
+        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+            return output;
+        }
+    }
+}
 
 let document = Document {
     declaration: Some(DocumentDeclaration {
@@ -31,7 +76,7 @@ let document = Document {
 };
 
 let mut output = String::new();
-document.write(&mut output).unwrap();
+block_on(document.write(&mut output)).unwrap();
 
 assert_eq!(
     output,
@@ -40,11 +85,15 @@ assert_eq!(
 );
 ```
 
-All serializable items implement the `Writable` trait, whose `write` method
-returns `fmt::Result`. The crate writes into `std::fmt::Write`, not
-`std::io::Write`. For the common XML 1.0 / UTF-8 case, use
-`DocumentDeclaration::default()` instead of constructing the declaration fields
-manually.
+All serializable items implement the `Writable` trait, whose `write` method is
+async and returns `fmt::Result`. The crate writes into an `AsyncWrite` sink; the
+blanket implementation covers `fmt::Write` sinks such as `String`. It does not
+use `std::io::Write` and does not depend on an async runtime: the caller polls
+the future with the executor of their choice. Custom sinks implement
+`AsyncWrite::write_str`; `write_char` has a default implementation. Neither
+trait requires `Send` or a specific executor. For the common XML 1.0 / UTF-8
+case, use `DocumentDeclaration::default()` instead of constructing the
+declaration fields manually.
 
 ### Elements and documents
 
@@ -54,18 +103,22 @@ manually.
 child collections used by `ElementContent::Elements`; `()` means no children.
 
 ```rust
-use std::fmt;
+use std::{fmt, future::Future};
 
 use kus_xml::{
-    Element, ElementContent, ElementName, Elements, TextContent, Writable, WriteElements,
+    AsyncWrite, Element, ElementContent, ElementName, Elements, TextContent, Writable,
+    WriteElements,
 };
 
 // A marker type for elements that have no children.
 struct NoChildren;
 
 impl Elements for NoChildren {
-    fn write<W>(&self, _: &mut WriteElements<W>) -> fmt::Result {
-        Ok(())
+    fn write<W: AsyncWrite>(
+        &self,
+        _: &mut WriteElements<'_, W>,
+    ) -> impl Future<Output = fmt::Result> {
+        core::future::ready(Ok(()))
     }
 }
 
@@ -78,14 +131,14 @@ let element = Element {
 };
 
 let mut output = String::new();
-element.write(&mut output).unwrap();
+block_on(element.write(&mut output)).unwrap(); // `block_on` from the first example
 assert_eq!(output, "<greeting>Hello</greeting>");
 ```
 
 `ElementContent` is `#[non_exhaustive]`, so matches outside the crate need a
 wildcard arm. `WriteElements::element` takes a borrowed `Element` and
-`WriteAttributes::attribute` takes a borrowed `Attribute`; both are the
-building blocks for custom `Elements` and `Attributes` implementations.
+`WriteAttributes::attribute` takes a borrowed `Attribute`; both return futures
+and are the building blocks for custom `Elements` and `Attributes` implementations.
 Attribute collections are written in order. Duplicate attribute names are not
 checked by the library: this is the responsibility of the user of the library,
 including when the built-in array and slice `Attributes` implementations are
@@ -128,8 +181,8 @@ sequence in character data. Empty elements are written as `<name></name>`.
 
 `tests/xml_spec.rs` covers the XML 1.0 `Char` and `Name` productions, declaration
 syntax (including `standalone`), attribute-value normalization, and
-character-data escaping. See [docs/xml-compliance.md](docs/xml-compliance.md)
-for the exact guarantees and limitations. Run everything with:
+character-data escaping. See [docs/type-safety.md](docs/type-safety.md) for the
+exact guarantees and limitations. Run everything with:
 
 ```sh
 just check
@@ -143,7 +196,7 @@ crate-level doctest), and rustdoc. Use `cargo test` for tests only and
 
 The generic parameters of `Document`, `Element`, and the validated wrappers let
 you choose borrowed or owned storage without forcing allocation. The library
-only writes to the formatter you provide and never builds an intermediate tree.
+only writes to the sink you provide and never builds an intermediate tree.
 
 ### Benchmarking
 
@@ -218,4 +271,3 @@ declaration casing and escaping rules differ between crates. The scenario
 above uses non-empty content and identical bytes for every implementation, so
 it measures serialization overhead rather than full feature parity. The
 `manual_write` row is a lower bound, not a valid XML builder.
-

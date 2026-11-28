@@ -17,14 +17,13 @@ use kus_xml::{
     ElementContent, ElementName, TextContent, Writable,
 };
 
-use support::Fixture;
+use support::{Fixture, block_on};
 
-const EXPECTED_COMPARISON_OUTPUT: &str =
-    "<root lang=\"en\"><child>Hello world</child></root>";
+const EXPECTED_COMPARISON_OUTPUT: &str = "<root lang=\"en\"><child>Hello world</child></root>";
 
 const ATTRIBUTE_NAMES: [&str; 16] = [
-    "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11", "a12", "a13",
-    "a14", "a15",
+    "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11", "a12", "a13", "a14",
+    "a15",
 ];
 
 #[derive(Debug, Clone, Copy)]
@@ -97,8 +96,7 @@ fn children_fixture(count: usize) -> Vec<Element<&'static str, (), &'static str,
 }
 
 fn write_into_string(document: &impl Writable, output: &mut String) {
-    black_box(document)
-        .write(output)
+    block_on(black_box(document).write(output))
         .expect("writing a document into a String cannot fail");
 }
 
@@ -122,17 +120,21 @@ fn bench_document(c: &mut Criterion) {
     ] {
         let document = text_document(text, Declaration::Off);
         let mut expected = String::new();
-        document.write(&mut expected).expect("fixture document is writable");
+        block_on(document.write(&mut expected)).expect("fixture document is writable");
         let bytes = u64::try_from(expected.len()).expect("output length fits in u64");
         group.throughput(Throughput::Bytes(bytes));
 
-        group.bench_with_input(BenchmarkId::new("text/fresh", label), &document, |b, doc| {
-            b.iter(|| {
-                let mut output = String::new();
-                write_into_string(doc, &mut output);
-                black_box(output)
-            });
-        });
+        group.bench_with_input(
+            BenchmarkId::new("text/fresh", label),
+            &document,
+            |b, doc| {
+                b.iter(|| {
+                    let mut output = String::new();
+                    write_into_string(doc, &mut output);
+                    black_box(output)
+                });
+            },
+        );
 
         group.bench_with_input(
             BenchmarkId::new("text/preallocated", label),
@@ -190,7 +192,9 @@ fn bench_document(c: &mut Criterion) {
     for count in [1, 10, 100, 1000] {
         let children = children_fixture(count);
         let document = children_document(&children);
-        group.throughput(Throughput::Elements(u64::try_from(count).expect("count fits in u64")));
+        group.throughput(Throughput::Elements(
+            u64::try_from(count).expect("count fits in u64"),
+        ));
         group.bench_with_input(BenchmarkId::new("children", count), &document, |b, doc| {
             b.iter(|| {
                 let mut output = String::new();
@@ -265,8 +269,7 @@ fn write_xml(buffer: &mut Vec<u8>) -> xml::writer::Result<()> {
 
 fn assert_comparison_parity() {
     let mut kus_xml_output = String::new();
-    comparison_document()
-        .write(&mut kus_xml_output)
+    block_on(comparison_document().write(&mut kus_xml_output))
         .expect("comparison document is writable");
     assert_eq!(
         kus_xml_output, EXPECTED_COMPARISON_OUTPUT,
