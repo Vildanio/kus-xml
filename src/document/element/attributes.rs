@@ -1,86 +1,205 @@
-use std::io::{self, Write};
+use std::{
+    fmt::{self, Write},
+    ops::Deref,
+};
 
 use thiserror::Error;
 
-mod name;
-mod value;
+use crate::{InvalidXmlStrError, Writable, XmlStr};
 
-pub use name::*;
-pub use value::*;
+pub trait Attributes {
+    fn write<W: Write>(&self, writer: &mut WriteAttributes<W>) -> fmt::Result;
+}
 
-/// A validated collection of attributes.
-///
-/// Construct with [`Attributes::try_from`]; duplicate attribute names are rejected.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct Attributes<I>(I);
-
-impl<S, I> Attributes<I>
-where
-    S: AsRef<str>,
-    for<'a> &'a I: IntoIterator<Item = &'a Attribute<S>>,
-{
-    /// Validates that no two attributes share the same name.
-    ///
-    /// Memory allocation: O(n)
-    /// Algorithm complexity: O(n^2)
-    ///
-    /// # Errors
-    ///
-    /// Returns [`InvalidAttributesError`] if two attributes have the same name.
-    pub fn try_from(value: I) -> Result<Self, InvalidAttributesError> {
-        let mut seen: Vec<&str> = Vec::new();
-        for attribute in &value {
-            let name = attribute.name.as_str();
-            if seen.contains(&name) {
-                return Err(InvalidAttributesError);
-            }
-            seen.push(name);
-        }
-        Ok(Self(value))
-    }
-
-    /// Creates instance without validation.
-    pub fn unchecked(value: I) -> Self {
-        Self(value)
-    }
-
-    /// Writes all attributes in order, each preceded by a space.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if writing to `output` fails.
-    pub fn write(&self, output: &mut impl Write) -> io::Result<()> {
-        for attribute in &self.0 {
-            attribute.write(output)?;
-        }
+impl Attributes for () {
+    fn write<W: Write>(&self, _: &mut WriteAttributes<W>) -> fmt::Result {
         Ok(())
     }
 }
 
-/// Error returned when two attributes in a collection have the same name.
-#[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
-#[error("duplicate attribute name")]
-pub struct InvalidAttributesError;
+impl<T: Attributes> Attributes for &[T] {
+    fn write<W: Write>(&self, write: &mut WriteAttributes<W>) -> fmt::Result {
+        for attribute in self.iter() {
+            attribute.write(write)?;
+        }
 
-/// A single XML attribute.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Attribute<S> {
-    /// Attribute name.
-    pub name: AttributeName<S>,
-    /// Attribute value.
-    pub value: AttributeValue<S>,
+        Ok(())
+    }
 }
 
-impl<S: AsRef<str>> Attribute<S> {
-    /// Writes the attribute.
+pub struct WriteAttributes<W> {
+    out: W,
+}
+
+impl<W: Write> WriteAttributes<W> {
+    pub fn new(out: W) -> Self {
+        Self { out }
+    }
+
+    pub fn attribute(
+        &mut self,
+        attribute: Attribute<impl Writable, impl AsRef<str>>,
+    ) -> fmt::Result {
+        attribute.write(&mut self.out)
+    }
+}
+
+/// A single XML attribute.
+///
+/// The types of fields are generic to be able to represent attributes
+/// with owned and borrowed fields.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attribute<Name, Value> {
+    /// Attribute name.
+    pub name: AttributeName<Name>,
+    /// Attribute value.
+    pub value: AttributeValue<Value>,
+}
+
+impl<Name: Writable, Value: AsRef<str>> Writable for Attribute<Name, Value> {
+    fn write(&self, mut write: &mut impl Write) -> fmt::Result {
+        write.write_str(" ")?;
+        self.name.write(&mut write)?;
+        write.write_str("=")?;
+        self.value.write(&mut write)
+    }
+}
+
+/// Name of an attribute.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttributeName<S>(XmlStr<S>);
+
+impl<S> Deref for AttributeName<S> {
+    type Target = S;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<S: AsRef<str>> AttributeName<S> {
+    /// Validates and creates an attribute name.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvalidAttributeNameError`] if the string contains characters
+    /// forbidden by XML.
+    pub fn try_from(value: S) -> Result<Self, InvalidAttributeNameError> {
+        Ok(Self(XmlStr::try_from(value)?))
+    }
+
+    pub fn unchecked(_: S) -> Self {
+        todo!()
+    }
+
+    /// Returns the underlying value.
+    pub fn into(self) -> S {
+        self.0.into()
+    }
+
+    /// Returns the name as a string slice.
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl<S: Writable> Writable for AttributeName<S> {
+    fn write(&self, write: &mut impl Write) -> fmt::Result {
+        self.0.write(write)
+    }
+}
+
+/// Error returned when a string cannot be used as an attribute name.
+#[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
+#[error("the string cannot be used as an XML attribute name")]
+pub struct InvalidAttributeNameError;
+
+impl From<InvalidXmlStrError> for InvalidAttributeNameError {
+    fn from(_: InvalidXmlStrError) -> Self {
+        Self
+    }
+}
+
+/// A validated XML attribute value.
+///
+/// The value is stored raw and escaped on write:
+/// - `&` -> `&amp;`
+/// - `<` -> `&lt;`
+/// - `"` -> `&quot;`
+/// - `'` -> `&apos;`
+/// - tab, line feed and carriage return -> a single space
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttributeValue<S>(XmlStr<S>);
+
+impl<S> Deref for AttributeValue<S> {
+    type Target = S;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<S: AsRef<str>> AttributeValue<S> {
+    /// Validates and creates an attribute value.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvalidAttributeValueError`] if the string contains characters
+    /// forbidden by XML.
+    pub fn try_from(value: S) -> Result<Self, InvalidAttributeValueError> {
+        Ok(Self(XmlStr::try_from(value)?))
+    }
+
+    pub fn unchecked(_: S) -> Self {
+        todo!()
+    }
+
+    /// Returns the underlying value.
+    pub fn into(self) -> S {
+        self.0.into()
+    }
+
+    /// Returns the value as a string slice.
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl<S: AsRef<str>> Writable for AttributeValue<S> {
+    /// Writes the value escaped and wrapped in double quotes.
     ///
     /// # Errors
     ///
     /// Returns an error if writing to `output` fails.
-    pub fn write(&self, output: &mut impl Write) -> io::Result<()> {
-        output.write_all(b" ")?;
-        self.name.write(output)?;
-        output.write_all(b"=")?;
-        self.value.write_escaped(output)
+    fn write(&self, write: &mut impl Write) -> fmt::Result {
+        write.write_str("\"")?;
+
+        for c in self.as_str().chars() {
+            match c {
+                '\t' | '\n' | '\r' => write.write_str(" ")?,
+                '&' => write.write_str("&amp;")?,
+                '<' => write.write_str("&lt;")?,
+                '"' => write.write_str("&quot;")?,
+                '\'' => write.write_str("&apos;")?,
+                c => {
+                    let mut buf = [0_u8; 4];
+                    let encoded = c.encode_utf8(&mut buf);
+                    write.write_str(encoded)?;
+                }
+            }
+        }
+
+        write.write_str("\"")
+    }
+}
+
+/// Error returned when a string cannot be used as an attribute value.
+#[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
+#[error("the string cannot be used as an XML attribute value")]
+pub struct InvalidAttributeValueError;
+
+impl From<InvalidXmlStrError> for InvalidAttributeValueError {
+    fn from(_: InvalidXmlStrError) -> Self {
+        Self
     }
 }

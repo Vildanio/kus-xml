@@ -75,3 +75,11 @@ Escaping is done while writing:
 - `CommentStr` — no `--` and no trailing `-`
 
 `Attributes::try_from(&[Attribute])` rejects duplicate attribute names.
+
+### Memory model
+There are 3 generics in this library:
+- `S`  - type of reference which holds string data.
+- `ES` - type of collection which holds sets of elements.
+- `AS` - type of collection which holds sets of attributes.
+
+They are essential to keep API declarative and efficient at the same time.

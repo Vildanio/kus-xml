@@ -1,4 +1,4 @@
-use std::io::{self, Write};
+use std::fmt::{self, Write};
 
 mod declaration;
 mod element;
@@ -6,31 +6,26 @@ mod element;
 pub use declaration::*;
 pub use element::*;
 
+use crate::Writable;
+
 /// A complete XML document: declaration plus root element.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Document<S, ES, AS> {
-    /// The XML declaration.
-    pub declaration: DocumentDecl<S>,
-    /// The root element.
-    pub root: Element<S, ES, AS>,
+pub struct Document<V, E, R> {
+    pub declaration: Option<DocumentDeclaration<V, E>>,
+    pub root: R,
 }
 
-impl<S, ES, AS> Document<S, ES, AS>
+impl<V, E, R> Writable for Document<V, E, R>
 where
-    S: AsRef<str>,
-    for<'a> &'a ES: IntoIterator<Item = &'a Element<S, ES, AS>>,
-    for<'a> &'a AS: IntoIterator<Item = &'a Attribute<S>>,
+    V: AsRef<str> + Copy,
+    E: AsRef<str> + Copy,
+    R: Elements,
 {
-    /// Writes the document.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if writing to `output` fails.
-    pub fn write(self, output: &mut impl Write) -> io::Result<()>
-    where
-        S: for<'a> From<&'a str>,
-    {
-        self.declaration.write(output)?;
-        self.root.write(output)
+    fn write(&self, write: &mut impl Write) -> fmt::Result {
+        if let Some(declaration) = &self.declaration {
+            declaration.write(write)?;
+        }
+
+        self.root.write(&mut WriteElements::new(write))
     }
 }

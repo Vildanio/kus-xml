@@ -1,4 +1,4 @@
-use std::io::{self, Write};
+use std::ops::Deref;
 use thiserror::Error;
 
 /// An `str` which does not contain characters forbidden by XML 1.0.
@@ -11,6 +11,14 @@ use thiserror::Error;
 /// normalized to spaces during serialization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct XmlStr<S>(S);
+
+impl<S> Deref for XmlStr<S> {
+    type Target = S;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
 
 /// Error returned when a string contains a character forbidden by XML.
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +43,7 @@ impl<S: AsRef<str>> XmlStr<S> {
     }
 
     fn is_valid(value: &str) -> bool {
+        // todo:simplify
         let bytes = value.as_bytes();
         let mut index = 0;
         while index < bytes.len() {
@@ -52,9 +61,5 @@ impl<S: AsRef<str>> XmlStr<S> {
             index += 1;
         }
         true
-    }
-
-    pub fn write(&self, output: &mut impl Write) -> io::Result<()> {
-        output.write_all(self.0.as_ref().as_bytes())
     }
 }

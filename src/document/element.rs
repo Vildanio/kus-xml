@@ -1,44 +1,72 @@
 mod attributes;
 mod content;
-mod name;
 
-use std::io::{self, Write};
+use std::fmt::{self, Write};
 
 pub use attributes::*;
 pub use content::*;
-pub use name::*;
+
+use crate::Writable;
 
 /// An XML element: a name, validated attributes and its content.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Element<S, ES, AS> {
-    /// Element name.
-    pub name: ElementName<S>,
-    /// Attributes; use [`Attributes::try_from`] to reject duplicate names.
-    pub attributes: Attributes<AS>,
-    /// Text or child elements, chosen by the [`ElementContent`] enum.
-    pub content: ElementContent<S, ES, AS>,
+pub struct Element<Name, Attrs, Text, Elem> {
+    pub name: Name,
+    pub attributes: Attrs,
+    pub content: ElementContent<Text, Elem>,
 }
 
-impl<S, ES, AS> Element<S, ES, AS>
+impl<Name, Attrs, Text, Elem> Writable for Element<Name, Attrs, Text, Elem>
 where
-    S: AsRef<str>,
-    for<'a> &'a ES: IntoIterator<Item = &'a Element<S, ES, AS>>,
-    for<'a> &'a AS: IntoIterator<Item = &'a Attribute<S>>,
+    Name: Writable,
+    Text: AsRef<str>,
+    Attrs: Attributes,
+    Elem: Elements,
 {
-    /// Writes this element.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if writing to `output` fails.
-    pub fn write(&self, output: &mut impl Write) -> io::Result<()> {
-        output.write_all(b"<")?;
-        self.name.write(output)?;
-        self.attributes.write(output)?;
-        output.write_all(b">")?;
+    fn write(&self, mut write: &mut impl Write) -> fmt::Result {
+        // open tag
+        write.write_str("<")?;
+        self.name.write(write)?;
 
-        self.content.write(output)?;
+        self.attributes
+            .write(&mut WriteAttributes::new(&mut write))?;
 
-        let name = self.name.as_str();
-        write!(output, "</{name}>")
+        write.write_str(">")?;
+
+        // content
+        self.content.write(write)?;
+
+        // close tag
+        write.write_str("</")?;
+        self.name.write(write)?;
+        write.write_char('>')
     }
+}
+
+pub struct WriteElements<W> {
+    write: W,
+}
+
+impl<W: Write> WriteElements<W> {
+    pub fn new(write: W) -> Self {
+        Self { write }
+    }
+
+    pub fn element<Text: AsRef<str>, Elems: Elements>(
+        &mut self,
+        name: &str,
+        attributes: impl Attributes,
+        content: ElementContent<Text, Elems>,
+    ) -> fmt::Result {
+        Element {
+            name,
+            attributes,
+            content,
+        }
+        .write(&mut self.write)
+    }
+}
+
+pub trait Elements {
+    fn write<W>(&self, writer: &mut WriteElements<W>) -> fmt::Result;
 }

@@ -1,47 +1,33 @@
-use std::io::{self, Write};
+use std::fmt::{self, Write};
 
-use crate::{Attribute, AttributeName, AttributeValue, Attributes};
+use crate::{Attribute, AttributeName, AttributeValue, Writable, WriteAttributes};
 
 /// The `<?xml ... ?>` declaration at the start of a document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DocumentDecl<S> {
-    /// XML version, for example `"1.0"`.
-    pub version: AttributeValue<S>,
-    /// Character encoding, for example `"UTF-8"`.
-    pub encoding: AttributeValue<S>,
+pub struct DocumentDeclaration<Version, Encoding> {
+    pub version: AttributeValue<Version>,
+    pub encoding: AttributeValue<Encoding>,
 }
 
-impl<S: AsRef<str>> DocumentDecl<S> {
-    /// Writes the declaration. The XML declaration always uses double quotes.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if writing to `output` fails.
-    pub fn write(self, output: &mut impl Write) -> io::Result<()>
-    where
-        S: for<'a> From<&'a str>,
-    {
-        output.write_all(b"<?xml version=\"")?;
+impl<Version, Encoding> Writable for DocumentDeclaration<Version, Encoding>
+where
+    Version: AsRef<str> + Copy,
+    Encoding: AsRef<str> + Copy,
+{
+    fn write(&self, mut write: &mut impl Write) -> fmt::Result {
+        write.write_str("<?xml version=\"")?;
 
-        self.into_attributes().write(output)?;
+        let mut attributes = WriteAttributes::new(&mut write);
 
-        output.write_all(b"\"?>")
-    }
+        attributes.attribute(Attribute {
+            name: AttributeName::unchecked("version"),
+            value: self.version,
+        })?;
+        attributes.attribute(Attribute {
+            name: AttributeName::unchecked("encoding"),
+            value: self.encoding,
+        })?;
 
-    /// Returns attributes of this element.
-    pub fn into_attributes(self) -> Attributes<[Attribute<S>; 2]>
-    where
-        S: for<'a> From<&'a str>,
-    {
-        Attributes::unchecked([
-            Attribute {
-                name: AttributeName::try_from(S::from("version")).unwrap(),
-                value: self.version,
-            },
-            Attribute {
-                name: AttributeName::try_from(S::from("encoding")).unwrap(),
-                value: self.encoding,
-            },
-        ])
+        write.write_str("\"?>")
     }
 }

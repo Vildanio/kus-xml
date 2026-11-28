@@ -1,43 +1,51 @@
-mod text;
+use std::fmt::{self, Write};
 
-use std::{
-    io::{self, Write},
-    marker::PhantomData,
-};
-
-pub use text::*;
-
-use crate::{Attribute, Element};
+use crate::{Elements, Writable, WriteElements};
 
 /// Content of an element: either escaped text or borrowed child elements.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ElementContent<S, ES, AS> {
-    /// A text node.
-    Text(TextContent<S>),
-    /// Child elements.
-    Elements(ES, PhantomData<AS>),
+pub enum ElementContent<Text, Elem> {
+    None,
+    Text(TextContent<Text>),
+    Elements(Elem),
 }
 
-impl<S, ES, AS> ElementContent<S, ES, AS>
+impl<Text, Elem> Writable for ElementContent<Text, Elem>
 where
-    S: AsRef<str>,
-    for<'a> &'a ES: IntoIterator<Item = &'a Element<S, ES, AS>>,
-    for<'a> &'a AS: IntoIterator<Item = &'a Attribute<S>>,
+    Text: AsRef<str>,
+    Elem: Elements,
 {
-    /// Writes the element content.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if writing to `output` fails.
-    pub fn write(&self, output: &mut impl Write) -> io::Result<()> {
+    fn write(&self, write: &mut impl Write) -> fmt::Result {
         match self {
-            Self::Text(text) => text.write(output),
-            Self::Elements(elements, _) => {
-                for child in elements {
-                    child.write(output)?;
+            ElementContent::None => Ok(()),
+            ElementContent::Text(text) => text.write(write),
+            ElementContent::Elements(elements) => elements.write(&mut WriteElements { write }),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextContent<T>(pub T);
+
+impl<T> Writable for TextContent<T>
+where
+    T: AsRef<str>,
+{
+    fn write(&self, write: &mut impl Write) -> fmt::Result {
+        let value = self.0.as_ref();
+
+        for c in value.chars() {
+            match c {
+                '&' => write.write_str("&amp;")?,
+                '<' => write.write_str("&lt;")?,
+                '>' => write.write_str("&gt;")?,
+                c => {
+                    let mut buf = [0_u8; 4];
+                    let encoded = c.encode_utf8(&mut buf);
+                    write.write_str(encoded)?;
                 }
-                Ok(())
             }
         }
+        Ok(())
     }
 }
