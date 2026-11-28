@@ -14,7 +14,7 @@ pub use encoding::{InvalidXmlEncodingError, XmlEncodingRule};
 pub use name::{InvalidXmlNameError, XmlNameRule};
 pub use version::{InvalidXmlVersionError, XmlVersionRule};
 
-use std::{marker::PhantomData, ops::Deref};
+use core::{marker::PhantomData, ops::Deref};
 
 /// A string validated against an XML rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

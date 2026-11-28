@@ -2,7 +2,7 @@ mod element;
 pub use element::*;
 
 use crate::Writable;
-use std::fmt::{self, Write};
+use core::fmt::{self, Write};
 
 /// Describes a collection of child elements.
 ///

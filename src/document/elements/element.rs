@@ -2,7 +2,7 @@ mod attributes;
 mod content;
 
 use core::fmt;
-use std::{fmt::Write, ops::Deref};
+use core::{fmt::Write, ops::Deref};
 
 pub use attributes::*;
 pub use content::*;

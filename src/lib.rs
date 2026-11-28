@@ -1,7 +1,7 @@
 //! # kus-xml
 //!
 //! A declarative, zero-copy XML writer. Validated values are streamed directly
-//! into any [`std::fmt::Write`]; no DOM or intermediate buffer is built.
+//! into any [`core::fmt::Write`]; no DOM or intermediate buffer is built.
 //!
 //! ```
 //! use kus_xml::{
@@ -45,6 +45,8 @@
 //! [`ElementContent::Elements`]; `()` represents no children. See the README
 //! for nested-element examples.
 
+#![no_std]
+
 pub mod str;
 
 mod document;
@@ -52,8 +54,7 @@ mod document;
 pub use document::*;
 pub use str::*;
 
-use core::fmt;
-use std::fmt::Write;
+use core::fmt::{self, Write};
 
 /// Something that can write itself into a [`fmt::Write`].
 pub trait Writable {
