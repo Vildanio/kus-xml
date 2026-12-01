@@ -2,9 +2,8 @@ use core::{fmt, ops::Deref};
 
 use thiserror::Error;
 
-use crate::{
-    AsyncWrite, InvalidXmlNameError, InvalidXmlStrError, QualifiedName, Writable, XmlName, XmlStr,
-};
+use crate::{AsyncWrite, QualifiedName, Writable};
+use kus_xml_str::{InvalidXmlNameError, InvalidXmlStrError, XmlName, XmlStr};
 
 /// A single XML attribute.
 ///

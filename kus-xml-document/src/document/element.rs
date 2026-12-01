@@ -4,8 +4,9 @@ mod element_content;
 pub use attributes::*;
 pub use element_content::*;
 
-use crate::{AsyncWrite, InvalidXmlNameError, QualifiedName, Writable, XmlName};
+use crate::{AsyncWrite, QualifiedName, Writable};
 use core::{fmt, ops::Deref};
+use kus_xml_str::{InvalidXmlNameError, XmlName};
 use thiserror::Error;
 
 /// An XML element: a name, validated attributes and its content.

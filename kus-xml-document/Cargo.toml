@@ -1,0 +1,25 @@
+[package]
+name = "kus-xml-document"
+description = "Generate xml documents safely and without allocations"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+thiserror.workspace = true
+kus-xml-str.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+quick-xml.workspace = true
+xml.workspace = true
+
+[lints]
+workspace = true
+
+[[bench]]
+name = "serialization"
+harness = false
+
+[[bench]]
+name = "primitives"
+harness = false

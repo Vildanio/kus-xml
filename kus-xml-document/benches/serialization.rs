@@ -12,7 +12,7 @@ use criterion::{
     BatchSize, BenchmarkGroup, BenchmarkId, Criterion, Throughput, criterion_group, criterion_main,
     measurement::WallTime,
 };
-use kus_xml::{
+use kus_xml_document::{
     Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element, ElementName,
     TextContent, Writable,
 };

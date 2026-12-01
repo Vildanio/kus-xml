@@ -2,9 +2,11 @@ use core::fmt;
 
 use thiserror::Error;
 
-use crate::{
-    AsyncWrite, InvalidXmlLocalNameError, InvalidXmlPrefixError, Writable, XmlLocalName,
-    XmlLocalNameRule, XmlName, XmlPrefix, XmlPrefixRule, XmlRule,
+use crate::{AsyncWrite, Writable};
+use kus_xml_str::InvalidXmlLocalNameError;
+use kus_xml_str::{
+    InvalidXmlPrefixError, XmlLocalName, XmlLocalNameRule, XmlName, XmlPrefix, XmlPrefixRule,
+    XmlRule,
 };
 
 /// An XML qualified name with a validated prefix and local part.

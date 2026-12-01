@@ -2,9 +2,8 @@ use core::{fmt, ops::Deref};
 
 use thiserror::Error;
 
-use crate::{
-    AsyncWrite, InvalidXmlPiDataError, InvalidXmlPiTargetError, Writable, XmlPiData, XmlPiTarget,
-};
+use crate::{AsyncWrite, Writable};
+use kus_xml_str::{InvalidXmlPiDataError, InvalidXmlPiTargetError, XmlPiData, XmlPiTarget};
 
 /// A validated XML processing instruction, written as `<?target data?>`.
 ///

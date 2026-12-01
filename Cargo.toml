@@ -1,33 +1,29 @@
-[package]
-name = "kus-xml"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.85"
+[workspace]
+resolver = "3"
+members = [
+    "kus-xml-str",
+    "kus-xml-document"
+]
 
-[dependencies]
+[workspace.dependencies]
 thiserror = { version = "2.0.21", default-features = false }
 
-[dev-dependencies]
+# local
+kus-xml-str = { path = "kus-xml-str" }
+
+# dev-dependencies
 criterion = "0.8"
 quick-xml = { version = "0.42", default-features = false }
 xml = "1.4"
 
-[[bench]]
-name = "serialization"
-harness = false
-
-[[bench]]
-name = "primitives"
-harness = false
-
-[lints.rust]
+[workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "warn"          # each unsafe op needs its own unsafe block
 missing_debug_implementations = "warn"   # every public type implements Debug
 missing_docs = "warn"                    # [lib] document every public item
 unreachable_pub = "warn"                 # pub items that aren't actually exported
 rust_2018_idioms = { level = "warn", priority = -1 } # 2018-edition idioms, e.g. Formatter<'_>
 
-[lints.clippy]
+[workspace.lints.clippy]
 # Groups first, at lower priority so the individual settings below win.
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }

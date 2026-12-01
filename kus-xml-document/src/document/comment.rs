@@ -2,7 +2,8 @@ use core::{fmt, ops::Deref};
 
 use thiserror::Error;
 
-use crate::{AsyncWrite, InvalidXmlCommentError, Writable, XmlComment};
+use crate::{AsyncWrite, Writable};
+use kus_xml_str::{InvalidXmlCommentError, XmlComment};
 
 /// A validated XML comment, written as `<!--...-->`.
 ///

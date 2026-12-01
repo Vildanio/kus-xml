@@ -1,6 +1,7 @@
 use core::fmt;
 
-use crate::{AsyncWrite, Writable, XmlEncoding, XmlVersion};
+use crate::{AsyncWrite, Writable};
+use kus_xml_str::{XmlEncoding, XmlVersion};
 
 /// The `<?xml ... ?>` declaration at the start of a document.
 ///

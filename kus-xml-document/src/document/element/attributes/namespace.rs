@@ -2,10 +2,8 @@ use core::fmt;
 
 use thiserror::Error;
 
-use crate::{
-    AsyncWrite, AttributeValue, Attributes, InvalidXmlNamespaceUriError, InvalidXmlPrefixError,
-    Writable, WriteAttributes, XmlNamespaceUri, XmlPrefix,
-};
+use crate::{AsyncWrite, AttributeValue, Attributes, Writable, WriteAttributes};
+use kus_xml_str::{InvalidXmlNamespaceUriError, InvalidXmlPrefixError, XmlNamespaceUri, XmlPrefix};
 
 /// A namespace declaration written in an element start tag.
 ///

@@ -5,7 +5,8 @@ mod support;
 use std::{fmt::Write, hint::black_box, time::Duration};
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use kus_xml::{AttributeName, AttributeValue, ElementName, TextContent, Writable, XmlStr};
+use kus_xml_document::{AttributeName, AttributeValue, ElementName, TextContent, Writable};
+use kus_xml_str::XmlStr;
 
 use support::{Fixture, Sink, block_on};
 

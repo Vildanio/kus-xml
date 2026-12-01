@@ -37,56 +37,7 @@ namespace declarations. See
 
 ## Usage
 
-```rust
-use std::{
-    future::Future,
-    task::{Context, Poll, Waker},
-};
-
-use kus_xml::{
-    Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element, ElementName,
-    TextContent, Writable, XmlEncoding, XmlVersion,
-};
-
-// The library does not provide an executor; this helper is only for the example.
-fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = Box::pin(future);
-    let waker = Waker::noop();
-    let mut context = Context::from_waker(waker);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
-    }
-}
-
-let document = Document {
-    declaration: Some(DocumentDeclaration {
-        version: XmlVersion::try_from("1.0").unwrap(),
-        encoding: XmlEncoding::try_from("UTF-8").unwrap(),
-        standalone: None,
-    }),
-    prolog: (),
-    root: Element {
-        name: ElementName::try_from("greeting").unwrap(),
-        attributes: [Attribute {
-            name: AttributeName::try_from("lang").unwrap(),
-            value: AttributeValue::try_from("en & \"US\"").unwrap(),
-        }],
-        content: TextContent::Unescaped("Hello & goodbye"),
-    },
-    epilog: (),
-};
-
-let mut output = String::new();
-block_on(document.write(&mut output)).unwrap();
-
-assert_eq!(
-    output,
-    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
-         <greeting lang=\"en &amp; &quot;US&quot;\">Hello &amp; goodbye</greeting>"
-);
-```
+See `examples/` for usage examples.
 
 All serializable items implement the `Writable` trait, whose `write` method is
 async and returns `fmt::Result`. The crate writes into an `AsyncWrite` sink; the
@@ -112,20 +63,6 @@ write a single value directly to a sink without ambiguity.
 allowed in the prolog and epilog. `()` means no nodes; arrays and slices of a
 type implementing either trait write their items in order.
 
-```rust
-use kus_xml::{Element, ElementName, TextContent, Writable};
-
-let element = Element {
-    name: ElementName::unchecked("greeting"),
-    attributes: (),
-    content: TextContent::Unescaped("Hello"),
-};
-
-let mut output = String::new();
-block_on(element.write(&mut output)).unwrap(); // `block_on` from the first example
-assert_eq!(output, "<greeting>Hello</greeting>");
-```
-
 `WriteElementContent` exposes `element`, `text`, `comment` and
 `processing_instruction`; `WriteDocumentNode` exposes `comment` and
 `processing_instruction`; `WriteAttributes` exposes `attribute` and `namespace`.
@@ -139,23 +76,6 @@ including with the built-in array and slice `Attributes` implementations.
 `Comment` writes `<!--...-->` and `ProcessingInstruction` writes `<?target data?>`.
 Their content is validated at construction and written verbatim; no escaping is
 needed inside these constructs.
-
-```rust
-use kus_xml::{Comment, ProcessingInstruction, Writable};
-
-let comment = Comment::try_from("a & b < c").unwrap();
-let instruction =
-    ProcessingInstruction::try_from(("xml-stylesheet", Some("href=\"style.xsl\""))).unwrap();
-
-let mut output = String::new();
-block_on(comment.write(&mut output)).unwrap(); // `block_on` from the first example
-block_on(instruction.write(&mut output)).unwrap();
-
-assert_eq!(
-    output,
-    "<!--a & b < c--><?xml-stylesheet href=\"style.xsl\"?>"
-);
-```
 
 `Comment::try_from` rejects XML-forbidden characters, `--` and a trailing `-`.
 A PI target must satisfy the XML `Name` grammar and must not be `xml` in any
@@ -177,64 +97,9 @@ local enum implementing `ElementContent` or `DocumentNode` when different node k
 must be mixed in one collection. `WriteAttributes` exposes no way to write
 either node inside a start tag.
 
-```rust
-use std::fmt;
-
-use kus_xml::{
-    AsyncWrite, Comment, Document, DocumentDeclaration, Element, ElementContent, ElementName,
-    ProcessingInstruction, TextContent, Writable, WriteElementContent,
-};
-
-enum Node {
-    Text(TextContent<&'static str>),
-    Comment(Comment<&'static str>),
-    ProcessingInstruction(ProcessingInstruction<&'static str, &'static str>),
-}
-
-impl ElementContent for Node {
-    async fn write<W: AsyncWrite>(
-        &self,
-        write: &mut WriteElementContent<'_, W>,
-    ) -> fmt::Result {
-        match self {
-            Self::Text(text) => write.text(text).await,
-            Self::Comment(comment) => write.comment(comment).await,
-            Self::ProcessingInstruction(instruction) => {
-                write.processing_instruction(instruction).await
-            }
-        }
-    }
-}
-
-let prolog = [Comment::try_from("before").unwrap()];
-let nodes = [
-    Node::Text(TextContent::Unescaped("a & b")),
-    Node::Comment(Comment::try_from("note").unwrap()),
-    Node::ProcessingInstruction(ProcessingInstruction::try_from(("t", Some("d"))).unwrap()),
-];
-let document = Document {
-    declaration: Some(DocumentDeclaration::default()),
-    prolog,
-    root: Element {
-        name: ElementName::unchecked("root"),
-        attributes: (),
-        content: nodes,
-    },
-    epilog: (),
-};
-
-let mut output = String::new();
-block_on(document.write(&mut output)).unwrap(); // `block_on` from the first example
-assert_eq!(
-    output,
-    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
-     <!--before--><root>a &amp; b<!--note--><?t d?></root>"
-);
-```
-
 ### Namespaces
 
-`QualifiedName::try_from` validates a prefix and local part as NCNames separated
+`QualifiedName::try_from` validates a prefix and local part as `NCNames` separated
 by one colon. Unprefixed names are accepted too. `ElementName::from_qualified`
 and `AttributeName::from_qualified` wrap a checked `QualifiedName`; raw names
 from `ElementName::try_from`, `AttributeName::try_from` and their `unchecked`
@@ -246,53 +111,6 @@ name is escaped as an attribute value. Prefix bindings are checked for reserved
 `xmlns`/`xml` forms and XML 1.0 forbids undeclaring a prefixed namespace.
 Bindings are not tracked across the document, so undeclared prefixes and
 duplicate declarations remain the caller's responsibility.
-
-```rust
-use kus_xml::{
-    Attribute, AttributeName, AttributeValue, Element, ElementName,
-    NamespaceDeclaration, QualifiedName, TextContent, Writable,
-};
-
-let element = Element {
-    name: ElementName::from_qualified(QualifiedName::try_from("p:root").unwrap()),
-    attributes: (
-        NamespaceDeclaration::try_prefixed("p", "urn:p").unwrap(),
-        [Attribute {
-            name: AttributeName::from_qualified(QualifiedName::try_from("p:id").unwrap()),
-            value: AttributeValue::try_from("42").unwrap(),
-        }],
-    ),
-    content: TextContent::Unescaped("content"),
-};
-
-let mut output = String::new();
-block_on(element.write(&mut output)).unwrap(); // `block_on` from the first example
-assert_eq!(
-    output,
-    "<p:root xmlns:p=\"urn:p\" p:id=\"42\">content</p:root>"
-);
-```
-
-### Validation and escaping
-
-`XmlStr`, `XmlName`, `XmlNcName`, `XmlPrefix`, `XmlLocalName`, `XmlNamespaceUri`,
-`XmlVersion`, `XmlEncoding`, `XmlComment`, `XmlPiTarget` and `XmlPiData` are
-aliases of `Validated<S, R>`; rules live in the `str` module and
-custom rules can be used directly. Wrappers expose inherent `try_from` and
-`unchecked` constructors. `TextContent::Escaped` and raw `T` values are stored
-as-is, so callers remain responsible for their XML validity. See
-[Type safety](docs/type-safety.md) for the full guarantees and limitations.
-
-Escaping rules:
-
-| Value | Behavior |
-| --- | --- |
-| Attribute value | `&` → `&amp;`, `<` → `&lt;`, `"` → `&quot;`, `'` → `&apos;`; tab, LF and CR each become one space; `>` is left as-is |
-| `TextContent::Unescaped` | `&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`; quotes are left as-is |
-| `TextContent::Escaped` | Written verbatim; must already be valid XML character data |
-
-Escaping `>` in `TextContent::Unescaped` also prevents the forbidden `]]>`
-sequence in character data. Empty elements are written as `<name></name>`.
 
 ### Spec compliance tests
 
@@ -351,7 +169,7 @@ buffer:
 | Implementation | Time | Throughput |
 | --- | --- | --- |
 | manual `write!` | 68.3 ns | 684 MiB/s |
-| `kus_xml::Element::write` | 142.7 ns | 327 MiB/s |
+| `kus_xml_document::Element::write` | 142.7 ns | 327 MiB/s |
 | `quick_xml::writer::Writer` (events) | 406.8 ns | 115 MiB/s |
 | `xml::EventWriter` | 811.4 ns | 57.6 MiB/s |
 

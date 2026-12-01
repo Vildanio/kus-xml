@@ -6,7 +6,7 @@ use std::{
     task::{Context, Poll, Waker},
 };
 
-use kus_xml::{
+use kus_xml_document::{
     AsyncWrite, Attribute, AttributeName, AttributeValue, Attributes, Comment, Document,
     DocumentDeclaration, DocumentNode, Element, ElementContent, ElementName,
     InvalidAttributeNameError, InvalidAttributeValueError, InvalidCommentError,

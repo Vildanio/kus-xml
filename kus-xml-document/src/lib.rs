@@ -1,68 +1,9 @@
-//! # kus-xml
-//!
-//! A declarative, zero-copy XML writer. Validated values are streamed directly
-//! into any [`AsyncWrite`]; no DOM or intermediate buffer is built.
-//!
-//! ```
-//! use core::{future::Future, task::{Context, Poll, Waker}};
-//!
-//! use kus_xml::{
-//!     Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element,
-//!     ElementName, TextContent, Writable, XmlEncoding, XmlVersion,
-//! };
-//!
-//! fn block_on<F: Future>(future: F) -> F::Output {
-//!     let mut future = Box::pin(future);
-//!     let waker = Waker::noop();
-//!     let mut context = Context::from_waker(waker);
-//!     loop {
-//!         if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-//!             return output;
-//!         }
-//!     }
-//! }
-//!
-//! let document = Document {
-//!     declaration: Some(DocumentDeclaration {
-//!         version: XmlVersion::try_from("1.0").unwrap(),
-//!         encoding: XmlEncoding::try_from("UTF-8").unwrap(),
-//!         standalone: None,
-//!     }),
-//!     prolog: (),
-//!     root: Element {
-//!         name: ElementName::try_from("greeting").unwrap(),
-//!         attributes: [Attribute {
-//!             name: AttributeName::try_from("lang").unwrap(),
-//!             value: AttributeValue::try_from("en & \"fr\"").unwrap(),
-//!         }],
-//!         content: TextContent::Unescaped("Hello & goodbye"),
-//!     },
-//!     epilog: (),
-//! };
-//!
-//! let mut output = String::new();
-//! block_on(document.write(&mut output)).unwrap();
-//! assert_eq!(
-//!     output,
-//!     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
-//!      <greeting lang=\"en &amp; &quot;fr&quot;\">Hello &amp; goodbye</greeting>"
-//! );
-//! ```
-//!
-//! [`DocumentDeclaration::default()`] covers the common XML 1.0 / UTF-8 case.
-//! [`Comment`] and [`ProcessingInstruction`] are valid in prologs, epilogs and
-//! element content. [`QualifiedName`] and [`NamespaceDeclaration`] add checked
-//! prefixes and namespace bindings; raw names remain supported. See the README
-//! for more examples.
-
+#![doc = include_str!("../README.md")]
 #![no_std]
-
-pub mod str;
 
 mod document;
 
 pub use document::*;
-pub use str::*;
 
 use core::{fmt, future::Future};
 
