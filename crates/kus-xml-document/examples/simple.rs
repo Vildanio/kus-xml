@@ -1,27 +1,10 @@
 //! Minimal example that builds and serializes a document.
 
-use std::{
-    future::Future,
-    task::{Context, Poll, Waker},
-};
-
 use kus_xml_document::{
     Attribute, AttributeName, AttributeValue, Document, DocumentDeclaration, Element, ElementName,
     TextContent, Writable,
 };
 use kus_xml_str::{XmlEncoding, XmlVersion};
-
-// The library does not provide an executor; this helper is only for the example.
-fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = core::pin::pin!(future);
-    let waker = Waker::noop();
-    let mut context = Context::from_waker(waker);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
-    }
-}
 
 fn main() {
     let document = Document {
@@ -48,7 +31,9 @@ fn main() {
     };
 
     let mut output = String::new();
-    block_on(document.write(&mut output)).expect("writing into a String cannot fail");
+    document
+        .write(&mut output)
+        .expect("writing into a String cannot fail");
 
     assert_eq!(
         output,

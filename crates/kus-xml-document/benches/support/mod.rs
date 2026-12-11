@@ -6,11 +6,7 @@
     reason = "each bench target uses a different subset of the shared fixtures"
 )]
 
-use std::{
-    fmt,
-    future::Future,
-    task::{Context, Poll, Waker},
-};
+use std::fmt;
 
 /// Inputs reused by the validation and escaping benchmarks.
 #[derive(Debug)]
@@ -64,17 +60,5 @@ impl fmt::Write for Sink {
         self.writes = self.writes.saturating_add(1);
         let _ = std::hint::black_box(value);
         Ok(())
-    }
-}
-
-/// Polls a future to completion without depending on an async runtime.
-pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = core::pin::pin!(future);
-    let waker = Waker::noop();
-    let mut context = Context::from_waker(waker);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
     }
 }

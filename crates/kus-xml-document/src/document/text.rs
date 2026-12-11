@@ -1,6 +1,6 @@
 use core::fmt;
 
-use crate::{AsyncWrite, Writable};
+use crate::Writable;
 
 /// Character data, either already escaped or escaped while writing.
 ///
@@ -27,16 +27,16 @@ impl<T> Writable for TextContent<T>
 where
     T: AsRef<str>,
 {
-    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result {
         match self {
-            TextContent::Escaped(escaped) => write.write_str(escaped.as_ref()).await,
+            TextContent::Escaped(escaped) => write.write_str(escaped.as_ref()),
             TextContent::Unescaped(unescaped) => {
                 for c in unescaped.as_ref().chars() {
                     match c {
-                        '&' => write.write_str("&amp;").await?,
-                        '<' => write.write_str("&lt;").await?,
-                        '>' => write.write_str("&gt;").await?,
-                        c => write.write_char(c).await?,
+                        '&' => write.write_str("&amp;")?,
+                        '<' => write.write_str("&lt;")?,
+                        '>' => write.write_str("&gt;")?,
+                        c => write.write_char(c)?,
                     }
                 }
                 Ok(())

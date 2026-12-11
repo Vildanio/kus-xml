@@ -8,7 +8,7 @@ use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_m
 use kus_xml_document::{AttributeName, AttributeValue, ElementName, TextContent, Writable};
 use kus_xml_str::XmlStr;
 
-use support::{Fixture, Sink, block_on};
+use support::{Fixture, Sink};
 
 fn config() -> Criterion {
     Criterion::default()
@@ -98,7 +98,8 @@ fn bench_escaping(c: &mut Criterion) {
             |b, text| {
                 b.iter(|| {
                     let mut output = String::with_capacity(text.len().saturating_mul(2));
-                    block_on(TextContent::Unescaped(black_box(*text)).write(&mut output))
+                    TextContent::Unescaped(black_box(*text))
+                        .write(&mut output)
                         .expect("writing into a String cannot fail");
                     black_box(output)
                 });
@@ -111,7 +112,8 @@ fn bench_escaping(c: &mut Criterion) {
             |b, text| {
                 b.iter(|| {
                     let mut sink = Sink::default();
-                    block_on(TextContent::Unescaped(black_box(*text)).write(&mut sink))
+                    TextContent::Unescaped(black_box(*text))
+                        .write(&mut sink)
                         .expect("writing into Sink cannot fail");
                     black_box(sink)
                 });
@@ -124,7 +126,8 @@ fn bench_escaping(c: &mut Criterion) {
             |b, text| {
                 b.iter(|| {
                     let mut output = String::with_capacity(text.len().saturating_mul(2));
-                    block_on(TextContent::Escaped(black_box(*text)).write(&mut output))
+                    TextContent::Escaped(black_box(*text))
+                        .write(&mut output)
                         .expect("writing into a String cannot fail");
                     black_box(output)
                 });
@@ -137,7 +140,8 @@ fn bench_escaping(c: &mut Criterion) {
             |b, text| {
                 b.iter(|| {
                     let mut output = String::with_capacity(text.len().saturating_mul(2));
-                    block_on(AttributeValue::unchecked(black_box(*text)).write(&mut output))
+                    AttributeValue::unchecked(black_box(*text))
+                        .write(&mut output)
                         .expect("writing into a String cannot fail");
                     black_box(output)
                 });
@@ -150,7 +154,8 @@ fn bench_escaping(c: &mut Criterion) {
             |b, text| {
                 b.iter(|| {
                     let mut sink = Sink::default();
-                    block_on(AttributeValue::unchecked(black_box(*text)).write(&mut sink))
+                    AttributeValue::unchecked(black_box(*text))
+                        .write(&mut sink)
                         .expect("writing into Sink cannot fail");
                     black_box(sink)
                 });

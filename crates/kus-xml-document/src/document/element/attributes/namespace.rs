@@ -2,7 +2,7 @@ use core::fmt;
 
 use thiserror::Error;
 
-use crate::{AsyncWrite, AttributeValue, Attributes, Writable, WriteAttributes};
+use crate::{AttributeValue, Attributes, Writable, WriteAttributes};
 use kus_xml_str::{InvalidXmlNamespaceUriError, InvalidXmlPrefixError, XmlNamespaceUri, XmlPrefix};
 
 /// A namespace declaration written in an element start tag.
@@ -121,25 +121,25 @@ impl<Prefix: AsRef<str>, Uri: AsRef<str>> NamespaceDeclaration<Prefix, Uri> {
 }
 
 impl<Prefix: AsRef<str>, Uri: AsRef<str>> Writable for NamespaceDeclaration<Prefix, Uri> {
-    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result {
         match self {
             Self::Default(uri) => {
-                write.write_str(" xmlns=").await?;
-                AttributeValue::unchecked(uri.as_str()).write(write).await
+                write.write_str(" xmlns=")?;
+                AttributeValue::unchecked(uri.as_str()).write(write)
             }
             Self::Prefixed(prefix, uri) => {
-                write.write_str(" xmlns:").await?;
-                write.write_str(prefix.as_str()).await?;
-                write.write_str("=").await?;
-                AttributeValue::unchecked(uri.as_str()).write(write).await
+                write.write_str(" xmlns:")?;
+                write.write_str(prefix.as_str())?;
+                write.write_str("=")?;
+                AttributeValue::unchecked(uri.as_str()).write(write)
             }
         }
     }
 }
 
 impl<Prefix: AsRef<str>, Uri: AsRef<str>> Attributes for NamespaceDeclaration<Prefix, Uri> {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteAttributes<'_, W>) -> fmt::Result {
-        write.namespace(self).await
+    fn write<W: fmt::Write>(&self, write: &mut WriteAttributes<'_, W>) -> fmt::Result {
+        write.namespace(self)
     }
 }
 

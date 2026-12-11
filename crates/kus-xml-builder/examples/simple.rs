@@ -1,24 +1,7 @@
 //! Builds and serializes a document through the builder API.
 
-use std::{
-    future::Future,
-    task::{Context, Poll, Waker},
-};
-
 use kus_xml_builder::DocumentBuilder;
 use kus_xml_document::{Standalone, Writable};
-
-// The library does not provide an executor; this helper is only for the example.
-fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = core::pin::pin!(future);
-    let waker = Waker::noop();
-    let mut context = Context::from_waker(waker);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
-    }
-}
 
 fn main() {
     let document = DocumentBuilder::new()
@@ -39,7 +22,9 @@ fn main() {
         .build();
 
     let mut output = String::new();
-    block_on(document.write(&mut output)).expect("writing into a String cannot fail");
+    document
+        .write(&mut output)
+        .expect("writing into a String cannot fail");
 
     assert_eq!(
         output,

@@ -8,7 +8,7 @@ pub use attributes::{
 };
 pub use element_content::{ElementContent, WriteElementContent};
 
-use crate::{AsyncWrite, QualifiedName, Writable};
+use crate::{QualifiedName, Writable};
 use core::{fmt, ops::Deref};
 use kus_xml_str::{InvalidXmlNameError, XmlName};
 use thiserror::Error;
@@ -34,23 +34,20 @@ where
     Attrs: Attributes,
     C: crate::ElementContent,
 {
-    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
-        write.write_str("<").await?;
-        self.name.write(write).await?;
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result {
+        write.write_str("<")?;
+        self.name.write(write)?;
 
         self.attributes
-            .write(&mut WriteAttributes::new(&mut *write))
-            .await?;
+            .write(&mut WriteAttributes::new(&mut *write))?;
 
-        write.write_str(">").await?;
+        write.write_str(">")?;
 
-        self.content
-            .write(&mut WriteElementContent::new(write))
-            .await?;
+        self.content.write(&mut WriteElementContent::new(write))?;
 
-        write.write_str("</").await?;
-        self.name.write(write).await?;
-        write.write_char('>').await
+        write.write_str("</")?;
+        self.name.write(write)?;
+        write.write_char('>')
     }
 }
 
@@ -114,8 +111,8 @@ impl<S: AsRef<str>> ElementName<QualifiedName<S>> {
 }
 
 impl<S: Writable> Writable for ElementName<S> {
-    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
-        self.0.write(write).await
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result {
+        self.0.write(write)
     }
 }
 

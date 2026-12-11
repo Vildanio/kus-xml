@@ -3,8 +3,8 @@
 use core::fmt;
 
 use kus_xml_document::{
-    AsyncWrite, Attribute, Attributes, DocumentNode, ElementContent, WriteAttributes,
-    WriteDocumentNode, WriteElementContent,
+    Attribute, Attributes, DocumentNode, ElementContent, WriteAttributes, WriteDocumentNode,
+    WriteElementContent,
 };
 
 /// Two values written in order.
@@ -30,9 +30,9 @@ where
     A: Attributes,
     B: Attributes,
 {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteAttributes<'_, W>) -> fmt::Result {
-        Attributes::write(&self.first, &mut *write).await?;
-        Attributes::write(&self.second, write).await
+    fn write<W: fmt::Write>(&self, write: &mut WriteAttributes<'_, W>) -> fmt::Result {
+        Attributes::write(&self.first, &mut *write)?;
+        Attributes::write(&self.second, write)
     }
 }
 
@@ -41,9 +41,9 @@ where
     A: ElementContent,
     B: ElementContent,
 {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
-        ElementContent::write(&self.first, &mut *write).await?;
-        ElementContent::write(&self.second, write).await
+    fn write<W: fmt::Write>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        ElementContent::write(&self.first, &mut *write)?;
+        ElementContent::write(&self.second, write)
     }
 }
 
@@ -52,9 +52,9 @@ where
     A: DocumentNode,
     B: DocumentNode,
 {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
-        DocumentNode::write(&self.first, &mut *write).await?;
-        DocumentNode::write(&self.second, write).await
+    fn write<W: fmt::Write>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
+        DocumentNode::write(&self.first, &mut *write)?;
+        DocumentNode::write(&self.second, write)
     }
 }
 
@@ -73,7 +73,7 @@ impl<'a> AttributeItem<'a> {
 }
 
 impl Attributes for AttributeItem<'_> {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteAttributes<'_, W>) -> fmt::Result {
-        write.attribute(&self.attribute).await
+    fn write<W: fmt::Write>(&self, write: &mut WriteAttributes<'_, W>) -> fmt::Result {
+        write.attribute(&self.attribute)
     }
 }

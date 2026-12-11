@@ -1,36 +1,23 @@
 //! Integration tests for XML 1.0 compliance and the public writer API.
 
-use std::{
-    fmt,
-    future::Future,
-    task::{Context, Poll, Waker},
-};
+use std::fmt;
 
 use kus_xml_document::{
-    AsyncWrite, Attribute, AttributeName, AttributeValue, Attributes, Comment, Document,
-    DocumentDeclaration, DocumentNode, Element, ElementContent, ElementName,
-    InvalidAttributeNameError, InvalidAttributeValueError, InvalidCommentError,
-    InvalidElementNameError, InvalidNamespaceDeclarationError, InvalidProcessingInstructionError,
-    InvalidQualifiedNameError, NamespaceDeclaration, ProcessingInstruction,
-    ProcessingInstructionData, ProcessingInstructionTarget, QualifiedName, Standalone, TextContent,
-    Writable, WriteAttributes, WriteDocumentNode, WriteElementContent,
+    Attribute, AttributeName, AttributeValue, Attributes, Comment, Document, DocumentDeclaration,
+    DocumentNode, Element, ElementContent, ElementName, InvalidAttributeNameError,
+    InvalidAttributeValueError, InvalidCommentError, InvalidElementNameError,
+    InvalidNamespaceDeclarationError, InvalidProcessingInstructionError, InvalidQualifiedNameError,
+    NamespaceDeclaration, ProcessingInstruction, ProcessingInstructionData,
+    ProcessingInstructionTarget, QualifiedName, Standalone, TextContent, Writable, WriteAttributes,
+    WriteDocumentNode, WriteElementContent,
 };
 use kus_xml_str::{XmlEncoding, XmlLocalName, XmlNamespaceUri, XmlPrefix, XmlStr, XmlVersion};
 
-fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = core::pin::pin!(future);
-    let waker = Waker::noop();
-    let mut context = Context::from_waker(waker);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
-    }
-}
-
 fn assert_writes(value: &impl Writable, expected: &str) {
     let mut output = String::new();
-    block_on(Writable::write(value, &mut output)).expect("writing into a String cannot fail");
+    value
+        .write(&mut output)
+        .expect("writing into a String cannot fail");
     assert_eq!(
         output, expected,
         "the written value must match the expectation"
@@ -40,32 +27,25 @@ fn assert_writes(value: &impl Writable, expected: &str) {
 struct NoChildren;
 
 impl ElementContent for NoChildren {
-    fn write<W: AsyncWrite>(
-        &self,
-        _: &mut WriteElementContent<'_, W>,
-    ) -> impl Future<Output = fmt::Result> {
-        core::future::ready(Ok(()))
+    fn write<W: fmt::Write>(&self, _: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        Ok(())
     }
 }
 
 struct TestAttributes;
 
 impl Attributes for TestAttributes {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteAttributes<'_, W>) -> fmt::Result {
-        write
-            .attribute(&Attribute {
-                name: AttributeName::unchecked("id"),
-                value: AttributeValue::try_from("42")
-                    .expect("the literal 42 contains only XML characters"),
-            })
-            .await?;
-        write
-            .attribute(&Attribute {
-                name: AttributeName::unchecked("lang"),
-                value: AttributeValue::try_from("en & \"US\"")
-                    .expect("the literal contains only XML characters"),
-            })
-            .await
+    fn write<W: fmt::Write>(&self, write: &mut WriteAttributes<'_, W>) -> fmt::Result {
+        write.attribute(&Attribute {
+            name: AttributeName::unchecked("id"),
+            value: AttributeValue::try_from("42")
+                .expect("the literal 42 contains only XML characters"),
+        })?;
+        write.attribute(&Attribute {
+            name: AttributeName::unchecked("lang"),
+            value: AttributeValue::try_from("en & \"US\"")
+                .expect("the literal contains only XML characters"),
+        })
     }
 }
 
@@ -84,12 +64,10 @@ enum MiscNode {
 }
 
 impl DocumentNode for MiscNode {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
+    fn write<W: fmt::Write>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
         match self {
-            Self::Comment(comment) => write.comment(comment).await,
-            Self::ProcessingInstruction(instruction) => {
-                write.processing_instruction(instruction).await
-            }
+            Self::Comment(comment) => write.comment(comment),
+            Self::ProcessingInstruction(instruction) => write.processing_instruction(instruction),
         }
     }
 }
@@ -105,14 +83,12 @@ enum MixedNode {
 }
 
 impl ElementContent for MixedNode {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+    fn write<W: fmt::Write>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
         match self {
-            Self::Text(text) => write.text(text).await,
-            Self::Comment(comment) => write.comment(comment).await,
-            Self::Element(element) => write.element(element).await,
-            Self::ProcessingInstruction(instruction) => {
-                write.processing_instruction(instruction).await
-            }
+            Self::Text(text) => write.text(text),
+            Self::Comment(comment) => write.comment(comment),
+            Self::Element(element) => write.element(element),
+            Self::ProcessingInstruction(instruction) => write.processing_instruction(instruction),
         }
     }
 }
@@ -711,23 +687,19 @@ fn element_content_interleaves_text_children_comments_and_instructions() {
 struct CustomMixed;
 
 impl ElementContent for CustomMixed {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
-        write.text(&TextContent::Unescaped("x")).await?;
-        write.comment(&Comment::unchecked("c")).await?;
-        write
-            .processing_instruction(&ProcessingInstruction::unchecked(("t", None::<&str>)))
-            .await
+    fn write<W: fmt::Write>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        write.text(&TextContent::Unescaped("x"))?;
+        write.comment(&Comment::unchecked("c"))?;
+        write.processing_instruction(&ProcessingInstruction::unchecked(("t", None::<&str>)))
     }
 }
 
 struct CustomProlog;
 
 impl DocumentNode for CustomProlog {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
-        write.comment(&Comment::unchecked("before")).await?;
-        write
-            .processing_instruction(&ProcessingInstruction::unchecked(("pi", Some("data"))))
-            .await
+    fn write<W: fmt::Write>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
+        write.comment(&Comment::unchecked("before"))?;
+        write.processing_instruction(&ProcessingInstruction::unchecked(("pi", Some("data"))))
     }
 }
 
@@ -753,39 +725,21 @@ fn custom_collections_can_write_only_nodes_allowed_in_their_position() {
 
 #[test]
 fn writer_errors_are_propagated() {
+    assert!(Writable::write(&Comment::unchecked("text"), &mut FailingWriter).is_err());
     assert!(
-        block_on(Writable::write(
-            &Comment::unchecked("text"),
-            &mut FailingWriter
-        ))
-        .is_err()
-    );
-    assert!(
-        block_on(Writable::write(
+        Writable::write(
             &ProcessingInstruction::try_from(("target", Some("data"))).unwrap(),
             &mut FailingWriter
-        ))
+        )
         .is_err()
     );
+    assert!(Writable::write(&TextContent::Unescaped("text"), &mut FailingWriter).is_err());
     assert!(
-        block_on(Writable::write(
-            &TextContent::Unescaped("text"),
-            &mut FailingWriter
-        ))
-        .is_err()
-    );
-    assert!(
-        block_on(Writable::write(
+        Writable::write(
             &AttributeValue::try_from("value").unwrap(),
             &mut FailingWriter
-        ))
+        )
         .is_err()
     );
-    assert!(
-        block_on(Writable::write(
-            &DocumentDeclaration::default(),
-            &mut FailingWriter
-        ))
-        .is_err()
-    );
+    assert!(Writable::write(&DocumentDeclaration::default(), &mut FailingWriter).is_err());
 }

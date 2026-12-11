@@ -24,7 +24,27 @@ pub use processing_instruction::{
 pub use qualified_name::{InvalidQualifiedNameError, QualifiedName};
 pub use text::TextContent;
 
-use crate::{AsyncWrite, Writable};
+/// A value that can write itself into a [`fmt::Write`] sink.
+pub trait Writable {
+    /// Writes this value into `write`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `write` fails.
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result;
+}
+
+impl Writable for &str {
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result {
+        write.write_str(self)
+    }
+}
+
+impl Writable for char {
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result {
+        write.write_char(*self)
+    }
+}
 
 /// A complete XML document: optional declaration, prolog, root element and epilog.
 ///
@@ -55,15 +75,13 @@ where
     Prolog: DocumentNode,
     Epilog: DocumentNode,
 {
-    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result {
         if let Some(declaration) = &self.declaration {
-            declaration.write(write).await?;
+            declaration.write(write)?;
         }
 
-        self.prolog
-            .write(&mut WriteDocumentNode::new(write))
-            .await?;
-        Writable::write(&self.root, write).await?;
-        self.epilog.write(&mut WriteDocumentNode::new(write)).await
+        self.prolog.write(&mut WriteDocumentNode::new(write))?;
+        Writable::write(&self.root, write)?;
+        self.epilog.write(&mut WriteDocumentNode::new(write))
     }
 }

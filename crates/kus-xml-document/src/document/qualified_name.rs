@@ -2,7 +2,7 @@ use core::fmt;
 
 use thiserror::Error;
 
-use crate::{AsyncWrite, Writable};
+use crate::Writable;
 use kus_xml_str::InvalidXmlLocalNameError;
 use kus_xml_str::{
     InvalidXmlPrefixError, XmlLocalName, XmlLocalNameRule, XmlName, XmlPrefix, XmlPrefixRule,
@@ -101,8 +101,8 @@ impl<S: AsRef<str>> AsRef<str> for QualifiedName<S> {
 }
 
 impl<S: AsRef<str>> Writable for QualifiedName<S> {
-    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
-        write.write_str(self.as_str()).await
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result {
+        write.write_str(self.as_str())
     }
 }
 

@@ -1,7 +1,5 @@
-use crate::{
-    AsyncWrite, Attributes, Comment, Element, ProcessingInstruction, TextContent, Writable,
-};
-use core::{fmt, future::Future};
+use crate::{Attributes, Comment, Element, ProcessingInstruction, TextContent, Writable};
+use core::fmt;
 
 /// Content that can be written inside an [`Element`].
 ///
@@ -13,25 +11,18 @@ use core::{fmt, future::Future};
 /// write every node in order. [`TextContent`], [`Element`], [`Comment`] and
 /// [`ProcessingInstruction`] implement this trait, so callers can also define
 /// their own enum to interleave different kinds of nodes.
-#[expect(
-    async_fn_in_trait,
-    reason = "the crate does not require Send futures; the caller chooses the executor"
-)]
 pub trait ElementContent {
     /// Writes the described content into `write`.
     ///
     /// # Errors
     ///
     /// Returns an error if the underlying sink fails.
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result;
+    fn write<W: fmt::Write>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result;
 }
 
 impl ElementContent for () {
-    fn write<W: AsyncWrite>(
-        &self,
-        _: &mut WriteElementContent<'_, W>,
-    ) -> impl Future<Output = fmt::Result> {
-        core::future::ready(Ok(()))
+    fn write<W: fmt::Write>(&self, _: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        Ok(())
     }
 }
 
@@ -41,33 +32,33 @@ where
     Attrs: Attributes,
     C: crate::ElementContent,
 {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
-        write.element(self).await
+    fn write<W: fmt::Write>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        write.element(self)
     }
 }
 
 impl<T: AsRef<str>> ElementContent for TextContent<T> {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
-        write.text(self).await
+    fn write<W: fmt::Write>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        write.text(self)
     }
 }
 
 impl<S: AsRef<str>> ElementContent for Comment<S> {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
-        write.comment(self).await
+    fn write<W: fmt::Write>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        write.comment(self)
     }
 }
 
 impl<Target: AsRef<str>, Data: AsRef<str>> ElementContent for ProcessingInstruction<Target, Data> {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
-        write.processing_instruction(self).await
+    fn write<W: fmt::Write>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+        write.processing_instruction(self)
     }
 }
 
 impl<T: ElementContent> ElementContent for &[T] {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+    fn write<W: fmt::Write>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
         for node in *self {
-            node.write(write).await?;
+            node.write(write)?;
         }
 
         Ok(())
@@ -75,9 +66,9 @@ impl<T: ElementContent> ElementContent for &[T] {
 }
 
 impl<T: ElementContent, const N: usize> ElementContent for [T; N] {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
+    fn write<W: fmt::Write>(&self, write: &mut WriteElementContent<'_, W>) -> fmt::Result {
         for node in self {
-            node.write(write).await?;
+            node.write(write)?;
         }
 
         Ok(())
@@ -90,7 +81,7 @@ pub struct WriteElementContent<'w, W> {
     write: &'w mut W,
 }
 
-impl<'w, W: AsyncWrite> WriteElementContent<'w, W> {
+impl<'w, W: fmt::Write> WriteElementContent<'w, W> {
     /// Creates a write around `write`.
     pub fn new(write: &'w mut W) -> Self {
         Self { write }
@@ -101,10 +92,7 @@ impl<'w, W: AsyncWrite> WriteElementContent<'w, W> {
     /// # Errors
     ///
     /// Returns an error if `write` fails.
-    pub fn element<'a, Name, Attrs, C>(
-        &'a mut self,
-        element: &'a Element<Name, Attrs, C>,
-    ) -> impl Future<Output = fmt::Result> + 'a
+    pub fn element<Name, Attrs, C>(&mut self, element: &Element<Name, Attrs, C>) -> fmt::Result
     where
         Name: Writable,
         Attrs: Attributes,
@@ -118,10 +106,7 @@ impl<'w, W: AsyncWrite> WriteElementContent<'w, W> {
     /// # Errors
     ///
     /// Returns an error if `write` fails.
-    pub fn text<'a, T>(
-        &'a mut self,
-        text: &'a TextContent<T>,
-    ) -> impl Future<Output = fmt::Result> + 'a
+    pub fn text<T>(&mut self, text: &TextContent<T>) -> fmt::Result
     where
         T: AsRef<str>,
     {
@@ -133,10 +118,7 @@ impl<'w, W: AsyncWrite> WriteElementContent<'w, W> {
     /// # Errors
     ///
     /// Returns an error if `write` fails.
-    pub fn comment<'a, S>(
-        &'a mut self,
-        comment: &'a Comment<S>,
-    ) -> impl Future<Output = fmt::Result> + 'a
+    pub fn comment<S>(&mut self, comment: &Comment<S>) -> fmt::Result
     where
         S: AsRef<str>,
     {
@@ -148,10 +130,10 @@ impl<'w, W: AsyncWrite> WriteElementContent<'w, W> {
     /// # Errors
     ///
     /// Returns an error if `write` fails.
-    pub fn processing_instruction<'a, Target, Data>(
-        &'a mut self,
-        instruction: &'a ProcessingInstruction<Target, Data>,
-    ) -> impl Future<Output = fmt::Result> + 'a
+    pub fn processing_instruction<Target, Data>(
+        &mut self,
+        instruction: &ProcessingInstruction<Target, Data>,
+    ) -> fmt::Result
     where
         Target: AsRef<str>,
         Data: AsRef<str>,

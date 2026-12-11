@@ -5,9 +5,6 @@
 /// attributes, names, comments, processing instructions and text.
 mod document;
 
-/// Asynchronous output sink and the trait for values that write themselves.
-mod write;
-
 /// XML document model and its building blocks.
 pub use document::{
     Attribute, AttributeName, AttributeValue, Attributes, Comment, Document, DocumentDeclaration,
@@ -17,8 +14,5 @@ pub use document::{
     InvalidProcessingInstructionError, InvalidProcessingInstructionTargetError,
     InvalidQualifiedNameError, NamespaceDeclaration, ProcessingInstruction,
     ProcessingInstructionData, ProcessingInstructionTarget, QualifiedName, Standalone, TextContent,
-    WriteAttributes, WriteDocumentNode, WriteElementContent,
+    Writable, WriteAttributes, WriteDocumentNode, WriteElementContent,
 };
-
-/// Asynchronous output sink and the trait for values that write themselves.
-pub use write::{AsyncWrite, Writable};

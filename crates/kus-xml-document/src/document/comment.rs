@@ -2,7 +2,7 @@ use core::{fmt, ops::Deref};
 
 use thiserror::Error;
 
-use crate::{AsyncWrite, Writable};
+use crate::Writable;
 use kus_xml_str::{InvalidXmlCommentError, XmlComment};
 
 /// A validated XML comment, written as `<!--...-->`.
@@ -55,10 +55,10 @@ impl<S: AsRef<str>> Comment<S> {
 }
 
 impl<S: AsRef<str>> Writable for Comment<S> {
-    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
-        write.write_str("<!--").await?;
-        write.write_str(self.as_str()).await?;
-        write.write_str("-->").await
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result {
+        write.write_str("<!--")?;
+        write.write_str(self.as_str())?;
+        write.write_str("-->")
     }
 }
 

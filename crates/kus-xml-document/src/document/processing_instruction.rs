@@ -1,8 +1,8 @@
-use core::{fmt, ops::Deref};
+use core::fmt;
 
 use thiserror::Error;
 
-use crate::{AsyncWrite, Writable};
+use crate::Writable;
 use kus_xml_str::{InvalidXmlPiDataError, InvalidXmlPiTargetError, XmlPiData, XmlPiTarget};
 
 /// A validated XML processing instruction, written as `<?target data?>`.
@@ -50,16 +50,16 @@ impl<Target: AsRef<str>, Data: AsRef<str>> ProcessingInstruction<Target, Data> {
 }
 
 impl<Target: AsRef<str>, Data: AsRef<str>> Writable for ProcessingInstruction<Target, Data> {
-    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
-        write.write_str("<?").await?;
-        self.target.write(write).await?;
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result {
+        write.write_str("<?")?;
+        self.target.write(write)?;
 
         if let Some(data) = &self.data {
-            write.write_char(' ').await?;
-            data.write(write).await?;
+            write.write_char(' ')?;
+            data.write(write)?;
         }
 
-        write.write_str("?>").await
+        write.write_str("?>")
     }
 }
 
@@ -75,7 +75,7 @@ impl<Target: AsRef<str>, Data: AsRef<str>> Writable for ProcessingInstruction<Ta
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessingInstructionTarget<S = &'static str>(XmlPiTarget<S>);
 
-impl<S> Deref for ProcessingInstructionTarget<S> {
+impl<S> core::ops::Deref for ProcessingInstructionTarget<S> {
     type Target = S;
 
     fn deref(&self) -> &Self::Target {
@@ -113,8 +113,8 @@ impl<S: AsRef<str>> ProcessingInstructionTarget<S> {
 }
 
 impl<S: AsRef<str>> Writable for ProcessingInstructionTarget<S> {
-    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
-        write.write_str(self.as_str()).await
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result {
+        write.write_str(self.as_str())
     }
 }
 
@@ -141,7 +141,7 @@ impl From<InvalidXmlPiTargetError> for InvalidProcessingInstructionTargetError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProcessingInstructionData<S = &'static str>(XmlPiData<S>);
 
-impl<S> Deref for ProcessingInstructionData<S> {
+impl<S> core::ops::Deref for ProcessingInstructionData<S> {
     type Target = S;
 
     fn deref(&self) -> &Self::Target {
@@ -179,8 +179,8 @@ impl<S: AsRef<str>> ProcessingInstructionData<S> {
 }
 
 impl<S: AsRef<str>> Writable for ProcessingInstructionData<S> {
-    async fn write<W: AsyncWrite>(&self, write: &mut W) -> fmt::Result {
-        write.write_str(self.as_str()).await
+    fn write<W: fmt::Write>(&self, write: &mut W) -> fmt::Result {
+        write.write_str(self.as_str())
     }
 }
 

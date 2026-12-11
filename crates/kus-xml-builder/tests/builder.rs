@@ -1,23 +1,7 @@
 //! Integration tests for the builder API.
 
-use std::{
-    future::Future,
-    task::{Context, Poll, Waker},
-};
-
 use kus_xml_builder::{DocumentBuilder, Error};
 use kus_xml_document::{Standalone, Writable};
-
-fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = core::pin::pin!(future);
-    let waker = Waker::noop();
-    let mut context = Context::from_waker(waker);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
-    }
-}
 
 #[test]
 fn builds_document_with_declaration_prolog_root_and_epilog() {
@@ -33,7 +17,9 @@ fn builds_document_with_declaration_prolog_root_and_epilog() {
         .build();
 
     let mut output = String::new();
-    block_on(document.write(&mut output)).expect("writing into a String cannot fail");
+    document
+        .write(&mut output)
+        .expect("writing into a String cannot fail");
 
     assert_eq!(
         output,
@@ -58,7 +44,9 @@ fn builds_namespaces_nested_elements_and_mixed_content() {
         .build();
 
     let mut output = String::new();
-    block_on(document.write(&mut output)).expect("writing into a String cannot fail");
+    document
+        .write(&mut output)
+        .expect("writing into a String cannot fail");
 
     assert_eq!(
         output,
@@ -157,7 +145,9 @@ fn writes_pre_escaped_text_verbatim() {
         .build();
 
     let mut output = String::new();
-    block_on(document.write(&mut output)).expect("writing into a String cannot fail");
+    document
+        .write(&mut output)
+        .expect("writing into a String cannot fail");
 
     assert_eq!(
         output, "<root>a &amp; b</root>",
@@ -173,7 +163,9 @@ fn writes_a_default_namespace() {
         .build();
 
     let mut output = String::new();
-    block_on(document.write(&mut output)).expect("writing into a String cannot fail");
+    document
+        .write(&mut output)
+        .expect("writing into a String cannot fail");
 
     assert_eq!(
         output, "<root xmlns=\"urn:x\"></root>",

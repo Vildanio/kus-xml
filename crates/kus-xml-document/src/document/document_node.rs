@@ -1,6 +1,6 @@
-use core::{fmt, future::Future};
+use core::fmt;
 
-use crate::{AsyncWrite, Comment, ProcessingInstruction, Writable};
+use crate::{Comment, ProcessingInstruction, Writable};
 
 /// A node that can be written in a document prolog or epilog.
 ///
@@ -12,44 +12,37 @@ use crate::{AsyncWrite, Comment, ProcessingInstruction, Writable};
 /// but not character data or additional elements. [`Comment`] and
 /// [`ProcessingInstruction`] implement this trait; collections of them and
 /// custom enums can implement it to control their order.
-#[expect(
-    async_fn_in_trait,
-    reason = "the crate does not require Send futures; the caller chooses the executor"
-)]
 pub trait DocumentNode {
     /// Writes the described nodes into `write`.
     ///
     /// # Errors
     ///
     /// Returns an error if the underlying sink fails.
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result;
+    fn write<W: fmt::Write>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result;
 }
 
 impl DocumentNode for () {
-    fn write<W: AsyncWrite>(
-        &self,
-        _: &mut WriteDocumentNode<'_, W>,
-    ) -> impl Future<Output = fmt::Result> {
-        core::future::ready(Ok(()))
+    fn write<W: fmt::Write>(&self, _: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
+        Ok(())
     }
 }
 
 impl<S: AsRef<str>> DocumentNode for Comment<S> {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
-        write.comment(self).await
+    fn write<W: fmt::Write>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
+        write.comment(self)
     }
 }
 
 impl<Target: AsRef<str>, Data: AsRef<str>> DocumentNode for ProcessingInstruction<Target, Data> {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
-        write.processing_instruction(self).await
+    fn write<W: fmt::Write>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
+        write.processing_instruction(self)
     }
 }
 
 impl<T: DocumentNode> DocumentNode for &[T] {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
+    fn write<W: fmt::Write>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
         for node in *self {
-            node.write(write).await?;
+            node.write(write)?;
         }
 
         Ok(())
@@ -57,9 +50,9 @@ impl<T: DocumentNode> DocumentNode for &[T] {
 }
 
 impl<T: DocumentNode, const N: usize> DocumentNode for [T; N] {
-    async fn write<W: AsyncWrite>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
+    fn write<W: fmt::Write>(&self, write: &mut WriteDocumentNode<'_, W>) -> fmt::Result {
         for node in self {
-            node.write(write).await?;
+            node.write(write)?;
         }
 
         Ok(())
@@ -72,7 +65,7 @@ pub struct WriteDocumentNode<'w, W> {
     write: &'w mut W,
 }
 
-impl<'w, W: AsyncWrite> WriteDocumentNode<'w, W> {
+impl<'w, W: fmt::Write> WriteDocumentNode<'w, W> {
     /// Creates a write around `write`.
     pub fn new(write: &'w mut W) -> Self {
         Self { write }
@@ -83,10 +76,7 @@ impl<'w, W: AsyncWrite> WriteDocumentNode<'w, W> {
     /// # Errors
     ///
     /// Returns an error if `write` fails.
-    pub fn comment<'a, S>(
-        &'a mut self,
-        comment: &'a Comment<S>,
-    ) -> impl Future<Output = fmt::Result> + 'a
+    pub fn comment<S>(&mut self, comment: &Comment<S>) -> fmt::Result
     where
         S: AsRef<str>,
     {
@@ -98,10 +88,10 @@ impl<'w, W: AsyncWrite> WriteDocumentNode<'w, W> {
     /// # Errors
     ///
     /// Returns an error if `write` fails.
-    pub fn processing_instruction<'a, Target, Data>(
-        &'a mut self,
-        instruction: &'a ProcessingInstruction<Target, Data>,
-    ) -> impl Future<Output = fmt::Result> + 'a
+    pub fn processing_instruction<Target, Data>(
+        &mut self,
+        instruction: &ProcessingInstruction<Target, Data>,
+    ) -> fmt::Result
     where
         Target: AsRef<str>,
         Data: AsRef<str>,
