@@ -1,19 +1,12 @@
 //! Generic validated string type and the XML validation rules.
 
-/// Validation rule for the XML `Char` production.
-pub mod char;
-/// Validation rule for the content of an XML `Comment`.
-pub mod comment;
-/// Validation rule for the XML `EncName` production.
-pub mod encoding;
-/// Validation rule for the XML `Name` production.
-pub mod name;
-/// Validation rules for XML namespace names and qualified-name parts.
-pub mod namespace;
-/// Validation rules for XML processing instructions.
-pub mod processing_instruction;
-/// Validation rule for the XML `VersionNum` production.
-pub mod version;
+mod char;
+mod comment;
+mod encoding;
+mod name;
+mod namespace;
+mod processing_instruction;
+mod version;
 
 pub use char::{InvalidXmlStrError, XmlStrRule};
 pub use comment::{InvalidXmlCommentError, XmlCommentRule};

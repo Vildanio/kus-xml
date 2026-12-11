@@ -1,22 +1,41 @@
 # kus-xml-str
 
-### Validation and escaping
+Validation rules for the strings that appear in XML documents. Every rule
+implements `XmlRule`, and each rule has a type alias wrapping
+`Validated<S, R>`. Invalid values are rejected at construction, so the writer in
+`kus-xml-document` can rely on checked values.
 
-`XmlStr`, `XmlName`, `XmlNcName`, `XmlPrefix`, `XmlLocalName`, `XmlNamespaceUri`,
-`XmlVersion`, `XmlEncoding`, `XmlComment`, `XmlPiTarget` and `XmlPiData` are
-aliases of `Validated<S, R>`; rules live in the `str` module and
-custom rules can be used directly. Wrappers expose inherent `try_from` and
-`unchecked` constructors. `TextContent::Escaped` and raw `T` values are stored
-as-is, so callers remain responsible for their XML validity. See
-[Type safety](docs/type-safety.md) for the full guarantees and limitations.
+## Validated strings
 
-Escaping rules:
+The crate re-exports one alias per rule at the crate root. Each wrapper exposes
+inherent `try_from` and `unchecked` constructors, `as_str`, and `into_inner`.
+Custom rules can be used directly with `Validated<S, R>` or `XmlRule::validate`.
 
-| Value | Behavior |
+| Alias | Validates |
 | --- | --- |
-| Attribute value | `&` → `&amp;`, `<` → `&lt;`, `"` → `&quot;`, `'` → `&apos;`; tab, LF and CR each become one space; `>` is left as-is |
-| `TextContent::Unescaped` | `&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`; quotes are left as-is |
-| `TextContent::Escaped` | Written verbatim; must already be valid XML character data |
+| `XmlStr` | The XML 1.0 `Char` production: no control characters, `U+FFFE` or `U+FFFF` |
+| `XmlName` | The XML 1.0 `Name` production, including the Unicode `NameStartChar` and `NameChar` ranges |
+| `XmlNcName` | The Namespaces 1.0 `NCName` production: a `Name` without colons |
+| `XmlPrefix` | A namespace prefix: an `NCName` other than `xmlns` (case-insensitive) |
+| `XmlLocalName` | The local part of a qualified name: an `NCName` |
+| `XmlNamespaceUri` | An XML character string without whitespace or URI-excluded characters; empty is allowed to undeclare the default namespace |
+| `XmlVersion` | `VersionNum`: `1.` followed by at least one digit, then only digits (`1.0`, `1.1`, ...) |
+| `XmlEncoding` | `EncName`: an ASCII letter followed by ASCII letters, digits, `.`, `_` or `-` |
+| `XmlComment` | XML characters, no `--`, and no trailing `-` |
+| `XmlPiTarget` | The XML `Name` production, but not `xml` in any ASCII case |
+| `XmlPiData` | XML characters and no `?>` |
 
-Escaping `>` in `TextContent::Unescaped` also prevents the forbidden `]]>`
-sequence in character data. Empty elements are written as `<name></name>`.
+The validation rules are also re-exported at the crate root as the `*Rule`
+types. Each rule's error type is available as an `InvalidXml*Error`.
+
+## Guarantees not provided
+
+- `unchecked` constructors bypass validation; the caller is responsible for the
+  value's XML validity.
+- `XmlNamespaceUri` checks characters, not URI syntax. Relative and absolute
+  references are both accepted, and no URI parser is run.
+- `XmlVersion` and `XmlEncoding` validate the grammar only. They do not check
+  that the declared version or encoding is supported by a processor.
+- Names beginning with `xml` in any case are reserved by the specification. The
+  rules accept them (except for `XmlPiTarget`, which must reject `xml`) and do
+  not enforce the reservation.

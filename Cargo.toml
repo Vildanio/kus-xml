@@ -1,9 +1,16 @@
 [workspace]
 resolver = "3"
 members = [
+    # Validate xml strings.
     "crates/kus-xml-str",
-    "crates/kus-xml-document"
+    # Generate xml documents safely and without allocations.
+    "crates/kus-xml-document",
 ]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
 
 [workspace.dependencies]
 thiserror = { version = "2.0.21", default-features = false }

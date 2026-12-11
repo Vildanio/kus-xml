@@ -30,8 +30,8 @@ targets XML 1.0 (Fifth Edition, W3C Recommendation, 26 November 2008) text and
 UTF-8, does not convert between encodings, and does not parse XML or verify the
 bytes it produces. It currently covers declarations, elements, attributes, text
 content, nested elements, comments, processing instructions, qualified names and
-namespace declarations. See
-[Type safety](docs/type-safety.md) for the exact guarantees. Progress is tracked in
+namespace declarations. See [Type safety](#type-safety) for the exact
+guarantees. Progress is tracked in
 [GitHub issues](https://github.com/Vildanio/kus-xml/issues) and
 [GitHub milestones](https://github.com/Vildanio/kus-xml/milestones).
 
@@ -112,13 +112,101 @@ name is escaped as an attribute value. Prefix bindings are checked for reserved
 Bindings are not tracked across the document, so undeclared prefixes and
 duplicate declarations remain the caller's responsibility.
 
-### Spec compliance tests
+## Type safety
+
+This section describes the guarantees provided by the typed API and the cases
+that remain the caller's responsibility.
+
+### Guarantees provided
+
+- `AttributeValue::write` produces a valid `AttValue` for CDATA-style
+  attributes: `&`, `<`, `"` and `'` are escaped, and tab, LF and CR are each
+  written as one space. The value is written in double quotes.
+- `TextContent::Unescaped` escapes `&`, `<` and `>`. Escaping `>` also prevents
+  the forbidden `]]>` sequence from appearing in character data.
+- Element syntax is correct: attributes are preceded by a space, the end tag
+  uses the same name as the start tag, and empty elements are written as an
+  explicit start/end tag pair.
+- `DocumentDeclaration` stores `version` as `XmlVersion` and `encoding` as
+  `XmlEncoding`. Their `try_from` constructors validate `VersionNum` and
+  `EncName`, so those fields cannot hold invalid values when constructed through
+  `try_from`. The optional `standalone` field is written after `encoding` as
+  `yes` or `no`; `write` itself only reports sink failures.
+- When a document is written through `Document`, the XML declaration, if
+  present, is written before the prolog and the root element.
+- `Comment::try_from` rejects XML-forbidden characters, `--` and a trailing `-`,
+  so the written `<!--...-->` cannot end with `--->`.
+- `ProcessingInstruction` validates the target and data through the
+  `kus-xml-str` rules and inserts exactly one space before data when data is
+  present.
+- At document level, `Document::prolog` and `Document::epilog` accept types
+  implementing `DocumentNode`. `WriteDocumentNode` exposes only `comment` and
+  `processing_instruction`, so character data and extra elements cannot be
+  written around the root element.
+- In element content, `ElementContent` is implemented by `TextContent`,
+  `Element`, `Comment` and `ProcessingInstruction`. `WriteElementContent`
+  exposes only `element`, `text`, `comment` and `processing_instruction`, so
+  custom implementations cannot write anything else. Arrays and slices write
+  their nodes in order, and a local enum can interleave different node kinds.
+  `WriteAttributes` exposes only `attribute` and `namespace`, so comments and
+  PIs cannot be written inside a start tag.
+- `NamespaceDeclaration` validates the prefix and namespace name, rejects
+  reserved `xmlns`/`xml` bindings and the reserved `xmlns` namespace name, and
+  rejects prefix undeclarations in XML 1.0. The namespace name is escaped as an
+  attribute value.
+- `QualifiedName` validates a prefix and local part as `NCNames` separated by
+  one colon; unprefixed names are accepted.
+
+The validation rules themselves live in `kus-xml-str`; see that crate's README
+for the string, name, comment and processing-instruction grammar.
+
+### Escaping rules
+
+| Value | Behavior |
+| --- | --- |
+| Attribute value | `&` → `&amp;`, `<` → `&lt;`, `"` → `&quot;`, `'` → `&apos;`; tab, LF and CR each become one space; `>` is left as-is |
+| `TextContent::Unescaped` | `&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`; quotes are left as-is |
+| `TextContent::Escaped` | Written verbatim; must already be valid XML character data |
+
+Escaping `>` in `TextContent::Unescaped` also prevents the forbidden `]]>`
+sequence in character data. Empty elements are written as `<name></name>`.
+
+### Guarantees not provided
+
+- **Duplicate attribute names are not checked.** The built-in array and slice
+  `Attributes` implementations write every attribute they are given, so
+  callers must ensure names are unique. Repeating an attribute name produces a
+  start tag that is not well-formed.
+- Namespace bindings are not tracked across a document. Undeclared prefixes,
+  duplicate declarations and whether a prefix is in scope at a given element
+  are not checked. Raw `ElementName` and `AttributeName` values may still
+  contain a colon without namespace validation, and `unchecked` constructors
+  bypass every check.
+- `TextContent::Escaped` is written verbatim. The caller must ensure it contains
+  only XML `Char`s, no literal `&` or `<`, and no `]]>` sequence.
+- The `unchecked` constructors on the document types bypass validation. The
+  caller is responsible for their XML validity.
+- The writer does not insert whitespace between adjacent prolog, element or
+  epilog nodes. Callers who need readable output must add whitespace through a
+  text node where XML allows it.
+- Carriage returns in element text are written literally. XML processors
+  normalize CR and CRLF to LF on input, so a literal CR does not round-trip as
+  CR. A character reference must be supplied by the caller if that distinction
+  matters.
+- The crate does not check that a declaration matches the encoding of the bytes
+  eventually produced by the writer. Since `AsyncWrite` produces Unicode text,
+  declare an encoding only when the caller writes bytes in that encoding. In
+  practice, use `UTF-8`.
+- Names beginning with `xml` in any case are reserved by the specification. The
+  library accepts them and does not enforce the reservation.
+
+## Spec compliance tests
 
 `tests/xml_spec.rs` covers the XML 1.0 `Char` and `Name` productions, declaration
 syntax (including `standalone`), attribute-value normalization, character-data
 escaping, comments, processing instructions and namespace validation. See
-[docs/type-safety.md](docs/type-safety.md) for the exact guarantees and
-limitations. Run everything with:
+[Type safety](#type-safety) for the exact guarantees and limitations. Run
+everything with:
 
 ```sh
 just check
@@ -128,13 +216,13 @@ just check
 crate-level doctest), and rustdoc. Use `cargo test` for tests only and
 `cargo fmt` to format the code.
 
-### Memory model
+## Memory model
 
 The generic parameters of `Document`, `Element`, and the validated wrappers let
 you choose borrowed or owned storage without forcing allocation. The library
 only writes to the sink you provide and never builds an intermediate tree.
 
-### Benchmarking
+## Benchmarking
 
 Benchmarks use [Criterion](https://crates.io/crates/criterion) and live in
 `benches/`:

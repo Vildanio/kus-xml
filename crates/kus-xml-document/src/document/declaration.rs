@@ -26,6 +26,10 @@ pub struct DocumentDeclaration<Version = &'static str, Encoding = &'static str> 
 /// ```xml
 /// standalone="yes"
 /// ```
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "the XML declaration defines exactly the yes and no values, so the enum is a closed set"
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Standalone {
     /// Corresponds to `standalone="yes"`.

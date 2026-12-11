@@ -1,7 +1,9 @@
 mod attribute;
 mod namespace;
-pub use attribute::*;
-pub use namespace::*;
+pub use attribute::{
+    Attribute, AttributeName, AttributeValue, InvalidAttributeNameError, InvalidAttributeValueError,
+};
+pub use namespace::{InvalidNamespaceDeclarationError, NamespaceDeclaration};
 
 use crate::{AsyncWrite, Writable};
 use core::{fmt, future::Future};

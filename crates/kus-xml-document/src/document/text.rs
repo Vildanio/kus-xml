@@ -11,6 +11,10 @@ use crate::{AsyncWrite, Writable};
 /// In this example the character data is `Hello &amp; goodbye`. Both variants
 /// store `T` as-is; the caller must ensure it contains only characters allowed
 /// by XML 1.0.
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "escaped and unescaped are the only ways to supply character data, so the enum is a closed set"
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextContent<T = &'static str> {
     /// Pre-escaped text, written verbatim.

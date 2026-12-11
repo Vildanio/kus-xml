@@ -1,8 +1,12 @@
 mod attributes;
 mod element_content;
 
-pub use attributes::*;
-pub use element_content::*;
+pub use attributes::{
+    Attribute, AttributeName, AttributeValue, Attributes, InvalidAttributeNameError,
+    InvalidAttributeValueError, InvalidNamespaceDeclarationError, NamespaceDeclaration,
+    WriteAttributes,
+};
+pub use element_content::{ElementContent, WriteElementContent};
 
 use crate::{AsyncWrite, QualifiedName, Writable};
 use core::{fmt, ops::Deref};

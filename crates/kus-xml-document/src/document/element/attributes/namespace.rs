@@ -15,6 +15,10 @@ use kus_xml_str::{InvalidXmlNamespaceUriError, InvalidXmlPrefixError, XmlNamespa
 /// `xmlns="uri"`; the prefixed form writes
 /// `xmlns:prefix="uri"`. Both forms include the leading space, so a declaration
 /// can be written through [`crate::WriteAttributes`].
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "the default and prefixed forms are the only namespace declaration forms in XML Namespaces 1.0"
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NamespaceDeclaration<Prefix = &'static str, Uri = &'static str> {
     /// A default namespace declaration.
@@ -140,6 +144,10 @@ impl<Prefix: AsRef<str>, Uri: AsRef<str>> Attributes for NamespaceDeclaration<Pr
 }
 
 /// Error returned when a namespace declaration cannot be created.
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "the variants cover every declared failure mode, so callers can match them exhaustively"
+)]
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 pub enum InvalidNamespaceDeclarationError {
     /// The prefix is not a valid namespace prefix.

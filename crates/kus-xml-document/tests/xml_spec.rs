@@ -13,9 +13,9 @@ use kus_xml_document::{
     InvalidElementNameError, InvalidNamespaceDeclarationError, InvalidProcessingInstructionError,
     InvalidQualifiedNameError, NamespaceDeclaration, ProcessingInstruction,
     ProcessingInstructionData, ProcessingInstructionTarget, QualifiedName, Standalone, TextContent,
-    Writable, WriteAttributes, WriteDocumentNode, WriteElementContent, XmlEncoding, XmlLocalName,
-    XmlNamespaceUri, XmlPrefix, XmlStr, XmlVersion,
+    Writable, WriteAttributes, WriteDocumentNode, WriteElementContent,
 };
+use kus_xml_str::{XmlEncoding, XmlLocalName, XmlNamespaceUri, XmlPrefix, XmlStr, XmlVersion};
 
 fn block_on<F: Future>(future: F) -> F::Output {
     let mut future = Box::pin(future);
@@ -30,8 +30,11 @@ fn block_on<F: Future>(future: F) -> F::Output {
 
 fn assert_writes(value: &impl Writable, expected: &str) {
     let mut output = String::new();
-    block_on(Writable::write(value, &mut output)).unwrap();
-    assert_eq!(output, expected);
+    block_on(Writable::write(value, &mut output)).expect("writing into a String cannot fail");
+    assert_eq!(
+        output, expected,
+        "the written value must match the expectation"
+    );
 }
 
 struct NoChildren;
@@ -52,13 +55,15 @@ impl Attributes for TestAttributes {
         write
             .attribute(&Attribute {
                 name: AttributeName::unchecked("id"),
-                value: AttributeValue::try_from("42").unwrap(),
+                value: AttributeValue::try_from("42")
+                    .expect("the literal 42 contains only XML characters"),
             })
             .await?;
         write
             .attribute(&Attribute {
                 name: AttributeName::unchecked("lang"),
-                value: AttributeValue::try_from("en & \"US\"").unwrap(),
+                value: AttributeValue::try_from("en & \"US\"")
+                    .expect("the literal contains only XML characters"),
             })
             .await
     }
