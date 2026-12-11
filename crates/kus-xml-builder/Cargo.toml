@@ -1,0 +1,14 @@
+[package]
+name = "kus-xml-builder"
+description = "Build xml documents through a fluent builder"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+kus-xml-str.workspace = true
+kus-xml-document.workspace = true
+
+[lints]
+workspace = true

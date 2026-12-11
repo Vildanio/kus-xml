@@ -5,6 +5,8 @@ members = [
     "crates/kus-xml-str",
     # Generate xml documents safely and without allocations.
     "crates/kus-xml-document",
+    # Build xml documents through a fluent builder.
+    "crates/kus-xml-builder",
 ]
 
 [workspace.package]
@@ -17,6 +19,7 @@ thiserror = { version = "2.0.21", default-features = false }
 
 # local
 kus-xml-str = { path = "crates/kus-xml-str" }
+kus-xml-document = { path = "crates/kus-xml-document" }
 
 # dev-dependencies
 criterion = "0.8"
