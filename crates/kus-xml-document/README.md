@@ -3,9 +3,8 @@
 A declarative, zero-copy XML writer for Rust.
 
 Values are validated once, stored as borrowed strings or collections of your
-choosing, and streamed straight into any `AsyncWrite` sink (`String` works
-through the blanket `fmt::Write` implementation). No DOM or intermediate buffer
-is built.
+choosing, and streamed straight into any `fmt::Write` sink (`String` works
+out of the box). No DOM or intermediate buffer is built.
 
 ## Goals
 
@@ -20,8 +19,8 @@ is built.
   processing instructions and namespace declarations. DTDs, CDATA sections and
   entity declarations are not supported. XML 1.1 is not planned in the
   foreseeable future.
-- **Runtime independence.** The core is `no_std` and async-friendly: the crate
-  provides futures, while the caller provides the executor and the sink.
+- **Runtime independence.** The core is `no_std` and works without any runtime:
+  the crate writes directly into a `fmt::Write` sink provided by the caller.
 - **Future parsing.** Parsing is planned as an additive layer that reuses the
   same validated types and conformance rules.
 
@@ -50,15 +49,12 @@ API documentation is available on
 
 See `examples/` for usage examples.
 
-All serializable items implement the `Writable` trait, whose `write` method is
-async and returns `fmt::Result`. The crate writes into an `AsyncWrite` sink; the
-blanket implementation covers `fmt::Write` sinks such as `String`. It does not
-use `std::io::Write` and does not depend on an async runtime: the caller polls
-the future with the executor of their choice. Custom sinks implement
-`AsyncWrite::write_str`; `write_char` has a default implementation. Neither
-trait requires `Send` or a specific executor. For the common XML 1.0 / UTF-8
-case, use `DocumentDeclaration::default()` instead of constructing the
-declaration fields manually.
+All serializable items implement the `Writable` trait, whose `write` method
+takes a `fmt::Write` sink and returns `fmt::Result`. The blanket implementation
+covers `fmt::Write` sinks such as `String`. It does not use `std::io::Write`
+and does not depend on any runtime. For the common XML 1.0 / UTF-8 case, use
+`DocumentDeclaration::default()` instead of constructing the declaration fields
+manually.
 
 `TextContent`, `Comment`, `ProcessingInstruction` and `Element` implement both
 `Writable` and `ElementContent` (comments and PIs also implement `DocumentNode`). When
@@ -77,10 +73,10 @@ type implementing either trait write their items in order.
 `WriteElementContent` exposes `element`, `text`, `comment` and
 `processing_instruction`; `WriteDocumentNode` exposes `comment` and
 `processing_instruction`; `WriteAttributes` exposes `attribute` and `namespace`.
-These are
-the building blocks for custom content, prolog/epilog and attribute collections.
-Duplicate attribute names are not checked; callers must ensure they are unique,
-including with the built-in array and slice `Attributes` implementations.
+These are the building blocks for custom content, prolog/epilog and attribute
+collections. Duplicate attribute names are not checked; callers must ensure they
+are unique, including with the built-in array and slice `Attributes`
+implementations.
 
 ### Comments and processing instructions
 
@@ -205,9 +201,9 @@ sequence in character data. Empty elements are written as `<name></name>`.
   CR. A character reference must be supplied by the caller if that distinction
   matters.
 - The crate does not check that a declaration matches the encoding of the bytes
-  eventually produced by the writer. Since `AsyncWrite` produces Unicode text,
-  declare an encoding only when the caller writes bytes in that encoding. In
-  practice, use `UTF-8`.
+  eventually produced by the writer. The writer produces Unicode text; declare
+  an encoding only when the caller writes bytes in that encoding. In practice,
+  use `UTF-8`.
 - Names beginning with `xml` in any case are reserved by the specification. The
   library accepts them and does not enforce the reservation.
 

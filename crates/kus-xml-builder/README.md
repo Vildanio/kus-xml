@@ -9,7 +9,7 @@ namespace declaration is validated through `kus-xml-document` and
 Strings are borrowed from the caller and nodes are stored inline in the
 builder's type. Nothing is allocated: the crate is `no_std` and does not use
 `alloc`. Serialize the result with `kus_xml_document::Writable` into any
-`AsyncWrite` sink.
+`fmt::Write` sink.
 
 The tradeoff of allocation-free composition is that the concrete type grows
 with the number of attributes and nodes. The builder is therefore intended for
