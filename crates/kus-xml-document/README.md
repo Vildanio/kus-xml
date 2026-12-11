@@ -1,4 +1,4 @@
-# kus-xml
+# kus-xml-document
 
 A declarative, zero-copy XML writer for Rust.
 
@@ -212,9 +212,9 @@ everything with:
 just check
 ```
 
-`just check` runs Clippy with warnings denied, the test suite (including the
-crate-level doctest), and rustdoc. Use `cargo test` for tests only and
-`cargo fmt` to format the code.
+`just check` runs Clippy with warnings denied, the test suite, doctests,
+rustdoc, and a bench build. Use `cargo test` for tests only and `cargo fmt` to
+format the code.
 
 ## Memory model
 
@@ -237,9 +237,6 @@ Benchmarks use [Criterion](https://crates.io/crates/criterion) and live in
 
 ```sh
 just bench          # full run, writes reports to target/criterion
-just bench-quick    # one iteration per benchmark, smoke check
-just bench-save     # save the current run as baseline "before"
-just bench-compare  # compare the current run with that baseline
 ```
 
 `just check` also compiles the benches with `cargo bench --no-run`.

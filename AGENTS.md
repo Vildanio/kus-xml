@@ -32,12 +32,12 @@
 
 ## Rust
 - Keep configuration files at repository root
-- Do not reformat code outside the task's change. Use `cargo.fmt`.
+- Do not reformat code outside the task's change. Use `cargo fmt`.
 - Inherit version, edition, rust-version and lints from the workspace.
 - Reference dependencies only through workspace.dependencies.
 - Keep each crate small, single-purpose and loosely coupled.
 - Keep `lib.rs` to module declarations and re-exports. `lib.rs` must contain only exports and comment-descriptions.
-- Each `lib.rs` and `mains.rs` doc must be `#![doc = include_str!("../README.md")]`.
+- Each `lib.rs` and `main.rs` doc must be `#![doc = include_str!("../README.md")]`.
 - Keep main.rs to wiring and I/O.
 - Push invariants into types where the language allows; validate at boundaries; do not swallow errors.
 - Keep lints as warnings and deny them at the gate.
@@ -51,7 +51,7 @@
 - Use thiserror in libraries and anyhow at the binary edge.
 
 ### API
-- Crates must have "flat" API. All internal modules must be hidden and `lib.rs` must reexport eveyrthing.
+- Crates must have "flat" API. All internal modules must be hidden and `lib.rs` must re-export everything.
 - Do not reexport items from different crates.
 - Do not define module-level functions. Put every function in an `impl` block of a type that owns the behavior.
 

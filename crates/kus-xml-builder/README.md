@@ -31,14 +31,18 @@ Every fallible step returns `Result<_, kus_xml_builder::Error>`, so the same
 error type flows through `?` in the closures:
 
 ```rust
-DocumentBuilder::new()
+# use kus_xml_builder::DocumentBuilder;
+# fn main() -> Result<(), kus_xml_builder::Error> {
+let _document = DocumentBuilder::new()
     .declaration("1.0", "UTF-8", None)?
     .root("root", |root| {
         root.attribute("lang", "en")?
             .text("Hello")?
             .child("child", |child| child.text("nested"))
     })?
-    .build()
+    .build();
+# Ok(())
+# }
 ```
 
 Attributes, element content and prolog/epilog nodes are accumulated with

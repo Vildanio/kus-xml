@@ -18,7 +18,7 @@ use kus_xml_document::{
 use kus_xml_str::{XmlEncoding, XmlLocalName, XmlNamespaceUri, XmlPrefix, XmlStr, XmlVersion};
 
 fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = Box::pin(future);
+    let mut future = core::pin::pin!(future);
     let waker = Waker::noop();
     let mut context = Context::from_waker(waker);
     loop {

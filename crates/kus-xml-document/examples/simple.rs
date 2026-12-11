@@ -13,7 +13,7 @@ use kus_xml_str::{XmlEncoding, XmlVersion};
 
 // The library does not provide an executor; this helper is only for the example.
 fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = Box::pin(future);
+    let mut future = core::pin::pin!(future);
     let waker = Waker::noop();
     let mut context = Context::from_waker(waker);
     loop {
