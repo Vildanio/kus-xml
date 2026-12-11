@@ -1,15 +1,15 @@
 [workspace]
 resolver = "3"
 members = [
-    "kus-xml-str",
-    "kus-xml-document"
+    "crates/kus-xml-str",
+    "crates/kus-xml-document"
 ]
 
 [workspace.dependencies]
 thiserror = { version = "2.0.21", default-features = false }
 
 # local
-kus-xml-str = { path = "kus-xml-str" }
+kus-xml-str = { path = "crates/kus-xml-str" }
 
 # dev-dependencies
 criterion = "0.8"
@@ -51,7 +51,7 @@ redundant_clone = "warn"                 # a clone whose original is never used 
 rc_buffer = "warn"                       # Rc<String> / Rc<Vec<T>>: use Rc<str> / Rc<[T]>
 
 # Evolution.
-# exhaustive_enums = "warn"              # there are many `boolean` enums, which cannot be extended
+exhaustive_enums = "warn"              # there are many `boolean` enums, which cannot be extended
 
 # Idioms.
 string_add = "warn"                      # build strings with format! or push_str, not +
