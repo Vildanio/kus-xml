@@ -1,7 +1,7 @@
-[windows]
-set shell := ["pwsh.exe", "-NoLogo", "-Command"]
+export RUSTDOCFLAGS := "-D warnings"
 
 check:
+    cargo fmt --check
     cargo clippy --workspace --all-targets --all-features -- -D warnings
     cargo test --workspace --all-targets --all-features
     cargo test --workspace --doc --all-features

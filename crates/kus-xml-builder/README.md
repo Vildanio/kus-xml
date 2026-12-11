@@ -16,6 +16,16 @@ with the number of attributes and nodes. The builder is therefore intended for
 small and medium documents; for large dynamic collections use the arrays and
 slices accepted directly by `kus-xml-document`.
 
+## Installation
+
+```sh
+cargo add kus-xml-builder
+```
+
+The crate is `no_std`, does not use `alloc` and requires Rust 1.85 or newer.
+API documentation is available on
+[docs.rs](https://docs.rs/kus-xml-builder).
+
 ## Usage
 
 See `examples/simple.rs` for a complete document. The builder has two stages:
@@ -79,3 +89,7 @@ the same limitations apply.
   not convert encodings or add whitespace between nodes.
 - The type of a built document includes every node. Very deep or very large
   trees increase compile time and the size of the value on the stack.
+
+## License
+
+Licensed under the [MIT License](https://github.com/Vildanio/kus-xml/blob/main/LICENSE).

@@ -1,9 +1,15 @@
 [package]
 name = "kus-xml-document"
-description = "Generate xml documents safely and without allocations"
+description = "Zero-copy XML document writer"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/kus-xml-document"
+keywords = ["xml", "writer", "serialization", "no-std"]
+categories = ["encoding", "no-std", "text-processing"]
 
 [dependencies]
 thiserror.workspace = true
@@ -24,3 +30,6 @@ harness = false
 [[bench]]
 name = "primitives"
 harness = false
+
+[package.metadata.docs.rs]
+all-features = true

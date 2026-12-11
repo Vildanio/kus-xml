@@ -13,13 +13,16 @@ members = [
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
+authors = ["Vildan Kusamatov <vildankusamatov@yandex.ru>"]
+license = "MIT"
+repository = "https://github.com/Vildanio/kus-xml"
 
 [workspace.dependencies]
 thiserror = { version = "2.0.21", default-features = false }
 
 # local
-kus-xml-str = { path = "crates/kus-xml-str" }
-kus-xml-document = { path = "crates/kus-xml-document" }
+kus-xml-str = { version = "0.1.0", path = "crates/kus-xml-str" }
+kus-xml-document = { version = "0.1.0", path = "crates/kus-xml-document" }
 
 # dev-dependencies
 criterion = "0.8"

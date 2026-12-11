@@ -1,12 +1,21 @@
 [package]
 name = "kus-xml-str"
-description = "Validate xml strings"
+description = "XML string validation for no_std Rust"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/kus-xml-str"
+keywords = ["xml", "validation", "no-std", "strings"]
+categories = ["encoding", "no-std", "text-processing"]
 
 [dependencies]
 thiserror.workspace = true
 
 [lints]
 workspace = true
+
+[package.metadata.docs.rs]
+all-features = true

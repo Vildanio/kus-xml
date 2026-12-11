@@ -5,6 +5,16 @@ implements `XmlRule`, and each rule has a type alias wrapping
 `Validated<S, R>`. Invalid values are rejected at construction, so the writer in
 `kus-xml-document` can rely on checked values.
 
+## Installation
+
+```sh
+cargo add kus-xml-str
+```
+
+The crate is `no_std`, has no default features and requires Rust 1.85 or newer.
+API documentation is available on
+[docs.rs](https://docs.rs/kus-xml-str).
+
 ## Validated strings
 
 The crate re-exports one alias per rule at the crate root. Each wrapper exposes
@@ -39,3 +49,7 @@ types. Each rule's error type is available as an `InvalidXml*Error`.
 - Names beginning with `xml` in any case are reserved by the specification. The
   rules accept them (except for `XmlPiTarget`, which must reject `xml`) and do
   not enforce the reservation.
+
+## License
+
+Licensed under the [MIT License](https://github.com/Vildanio/kus-xml/blob/main/LICENSE).
